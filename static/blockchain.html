@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaospendeln - Blockchain Explorer</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/common.css">
     <style>
         body {
@@ -281,6 +282,33 @@
                 }
                 chainEl.appendChild(createBlockCard(block));
             });
+            // Draw trail thumbnails on each block's canvas
+            reversed.forEach(block => {
+                if (block.index > 0 && block.recording_id) {
+                    const canvas = document.getElementById('block-canvas-' + block.index);
+                    if (canvas) {
+                        fetch('/api/recordings/' + block.recording_id)
+                            .then(r => r.ok ? r.json() : null)
+                            .then(rec => {
+                                if (rec && rec.points && rec.points.length > 1) {
+                                    const pts = normalizePoints(rec.points);
+                                    canvas.width = 80 * devicePixelRatio;
+                                    canvas.height = 80 * devicePixelRatio;
+                                    const ctx = canvas.getContext('2d');
+                                    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+                                    const coordFn = (pt) => ({
+                                        cx: 40 + pt.x * 34,
+                                        cy: 40 + pt.y * 34
+                                    });
+                                    drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
+                                        const progress = i / (total - 1);
+                                        return { color: progressColor(progress, 0.8), width: 1 };
+                                    });
+                                }
+                            });
+                    }
+                }
+            });
         }
 
         function createBlockCard(block) {
@@ -300,7 +328,7 @@
                 : rarityBadgeHtml(r);
 
             const nftImg = block.index > 0
-                ? `<img class="nft-thumb" src="/nfts/block/${block.index}/trail.png" alt="NFT">`
+                ? `<canvas class="nft-thumb" id="block-canvas-${block.index}" width="80" height="80"></canvas>`
                 : `<div class="nft-thumb" style="display:flex;align-items:center;justify-content:center;font-size:24px;">⛓️</div>`;
 
             card.style.background = r.bg;

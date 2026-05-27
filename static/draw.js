@@ -73,6 +73,16 @@ function progressColor(progress, opacity) {
     return `hsla(${hue}, 85%, 60%, ${opacity})`;
 }
 
+/**
+ * Convert a hex color to rgba with the given opacity.
+ */
+function hexWithOpacity(hex, opacity) {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
 // =========================================================================
 // Trail drawing
 // =========================================================================
@@ -119,13 +129,21 @@ function drawSmoothTrail(ctx, pts, coordFn, styleFn) {
 /**
  * Draw a static trail map (full recording, color = time progress).
  * Clears the canvas and draws the entire trail.
+ * @param {HTMLCanvasElement} canvas
+ * @param {Array} pts - normalized points
+ * @param {string} [bgColor] - optional background color (e.g. rarity tint)
  */
-function drawStaticTrailMap(canvas, pts) {
+function drawStaticTrailMap(canvas, pts, bgColor) {
     sizeCanvas(canvas);
     const ctx = canvas.getContext('2d');
     const w = canvas.width / devicePixelRatio;
     const h = canvas.height / devicePixelRatio;
-    ctx.clearRect(0, 0, w, h);
+    if (bgColor) {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, w, h);
+    } else {
+        ctx.clearRect(0, 0, w, h);
+    }
     if (pts.length < 2) return;
 
     const coordFn = (pt) => toCanvasCoord(canvas, pt.x, pt.y);

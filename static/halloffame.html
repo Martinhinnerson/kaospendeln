@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaospendeln - Hall of Fame</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/common.css">
     <style>
         body { padding: 20px; }
@@ -158,6 +159,11 @@
                     </div>
                 `;
                 gridEl.appendChild(card);
+
+                card.style.cursor = 'pointer';
+                card.addEventListener('click', () => {
+                    window.location.href = '/browse?id=' + nft.recording_id;
+                });
 
                 requestAnimationFrame(() => {
                     const canvas = card.querySelector('canvas');

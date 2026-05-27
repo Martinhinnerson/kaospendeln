@@ -127,10 +127,11 @@ h2 {
 /* Rarity badge */
 .rarity-badge {
     display: inline-block;
-    font-size: 10px;
+    font-size: 14px;
     font-weight: bold;
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    letter-spacing: 0.5px;
 }
 
 /* NFT thumbnail cards (shared between wallet, hall of fame, browse) */

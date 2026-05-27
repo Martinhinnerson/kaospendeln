@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaospendeln</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/common.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -402,6 +403,30 @@
             font-size: 15px;
             color: rgba(255,255,255,0.4);
         }
+        #postcard-mining-banner {
+            text-align: center;
+            margin-bottom: 16px;
+            padding: 20px 32px;
+            border-radius: 16px;
+            font-weight: bold;
+            transition: opacity 0.5s, transform 0.5s;
+            opacity: 0;
+            transform: scale(0.8);
+        }
+        #postcard-mining-banner.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+        #postcard-mining-banner .mined-icon { font-size: 48px; }
+        #postcard-mining-banner .mined-title { font-size: 32px; font-weight: 800; margin-top: 6px; text-transform: uppercase; letter-spacing: 2px; }
+        #postcard-mining-banner .mined-rarity { font-size: 42px; font-weight: 900; margin-top: 8px; text-transform: uppercase; letter-spacing: 4px; }
+        #postcard-mining-banner .mined-sub { font-size: 14px; opacity: 0.7; margin-top: 6px; }
+        @keyframes mining-glow {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.3); }
+        }
+        #postcard-mining-banner.visible.mined { animation: mining-glow 1.5s ease-in-out infinite; }
+
         #postcard-rarity {
             margin-bottom: 12px;
             font-size: 16px;
@@ -545,6 +570,7 @@
     <!-- Postcard overlay -->
     <div id="postcard-overlay">
         <span id="postcard-timer"></span>
+        <div id="postcard-mining-banner"></div>
         <div id="postcard-header">
             <div class="pc-title">Ditt unika m&ouml;nster</div>
             <div class="pc-subtitle">Your unique pattern</div>
@@ -582,13 +608,13 @@
         livePoints: [],
         recordings: [],         // array of {points, duration, normalized, startTime}
         selectedIndex: 0,       // which recording is "selected" (for export etc)
-        speed: 1,
-        trailLength: 200,
-        recordDuration: 10,     // seconds
-        historyCount: 3,        // how many recordings to show
-        phaseSpace: false,
-        ribbon3d: false,
-        qrPostcard: true,
+        speed: parseFloat(localStorage.getItem('kaos_speed')) || 1,
+        trailLength: parseInt(localStorage.getItem('kaos_trail')) || 200,
+        recordDuration: parseInt(localStorage.getItem('kaos_duration')) || 10,
+        historyCount: parseInt(localStorage.getItem('kaos_history')) || 3,
+        phaseSpace: localStorage.getItem('kaos_phaseSpace') === 'true',
+        ribbon3d: localStorage.getItem('kaos_ribbon3d') === 'true',
+        qrPostcard: localStorage.getItem('kaos_qrPostcard') !== 'false',
         testMode: false,
         blockchainEnabled: localStorage.getItem('kaos_blockchain') === 'true',
         dailyCount: 0,
@@ -982,10 +1008,10 @@
             if (msg.type === 'block_mined' && state.blockchainEnabled) {
                 state.minedIds.add(msg.block.recording_id);
                 buildGrid();
-                showMiningResult(true, msg.block, msg.stats, null, null, null, msg.rarity);
+                updatePostcardMining(true, msg.block, msg.rarity);
             }
             if (msg.type === 'mining_failed' && state.blockchainEnabled) {
-                showMiningResult(false, null, msg.stats, msg.recording_id, msg.zeros_needed, msg.zeros_found, msg.rarity);
+                updatePostcardMining(false, null, msg.rarity, msg.recording_id, msg.zeros_needed, msg.zeros_found);
             }
         };
     }
@@ -1044,33 +1070,39 @@
     speedSlider.addEventListener('input', () => {
         state.speed = parseFloat(speedSlider.value);
         speedLabel.textContent = state.speed + '\u00d7';
+        localStorage.setItem('kaos_speed', state.speed);
     });
 
     trailSlider.addEventListener('input', () => {
         state.trailLength = parseInt(trailSlider.value);
         trailLabel.textContent = state.trailLength;
+        localStorage.setItem('kaos_trail', state.trailLength);
     });
 
     durationSlider.addEventListener('input', () => {
         state.recordDuration = parseInt(durationSlider.value);
         durationLabel.textContent = state.recordDuration + 's';
+        localStorage.setItem('kaos_duration', state.recordDuration);
     });
 
     historySlider.addEventListener('input', () => {
         state.historyCount = parseInt(historySlider.value);
         historyLabel.textContent = state.historyCount;
+        localStorage.setItem('kaos_history', state.historyCount);
         buildGrid();
     });
 
     // Experimental toggles
     chkPhaseSpace.addEventListener('change', () => {
         state.phaseSpace = chkPhaseSpace.checked;
+        localStorage.setItem('kaos_phaseSpace', state.phaseSpace);
         canvasPhase.style.display = state.phaseSpace ? 'block' : 'none';
         if (state.phaseSpace) sizeCanvas(canvasPhase);
     });
 
     chk3dRibbon.addEventListener('change', () => {
         state.ribbon3d = chk3dRibbon.checked;
+        localStorage.setItem('kaos_ribbon3d', state.ribbon3d);
         threeContainer.style.display = state.ribbon3d ? 'block' : 'none';
         if (state.ribbon3d) {
             init3DRibbon();
@@ -1081,6 +1113,7 @@
 
     chkQrPostcard.addEventListener('change', () => {
         state.qrPostcard = chkQrPostcard.checked;
+        localStorage.setItem('kaos_qrPostcard', state.qrPostcard);
     });
 
     const chkTestMode = document.getElementById('chk-test-mode');
@@ -1148,6 +1181,9 @@
 
     function showPostcard(normalizedPts, recId) {
         const r = getRarity(recId);
+        // Reset mining banner for new recording
+        const banner = document.getElementById('postcard-mining-banner');
+        if (banner) { banner.classList.remove('visible', 'mined'); banner.innerHTML = ''; }
         // Set date and ID
         const now = new Date();
         postcardDate.textContent = now.toLocaleDateString('sv-SE') + ' ' + now.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
@@ -1177,12 +1213,8 @@
 
         // Size and draw on next frame
         requestAnimationFrame(() => {
-            const rect = postcardCanvas.parentElement.getBoundingClientRect();
-            postcardCanvas.width = rect.width * devicePixelRatio;
-            postcardCanvas.height = rect.height * devicePixelRatio;
-            const ctx = postcardCanvas.getContext('2d');
-            ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-            drawPostcardArt(ctx, rect.width, rect.height, normalizedPts);
+            const bgColor = hexWithOpacity(r.color, 0.15);
+            drawStaticTrailMap(postcardCanvas, normalizedPts, bgColor);
         });
 
         // Auto-dismiss after 15 seconds
@@ -1196,40 +1228,14 @@
         }, 1000);
     }
 
-    function drawPostcardArt(ctx, w, h, pts) {
-        // Use shared drawPostcard logic but with custom centerY for postcard overlay
-        ctx.fillStyle = '#1a1a2e';
-        ctx.fillRect(0, 0, w, h);
-        if (pts.length < 2) return;
-        const size = Math.min(w, h * 0.7) * 0.8;
-        const cx = w / 2;
-        const cy = h * 0.4;
-        const coordFn = (pt) => ({ cx: cx + pt.x * (size / 2), cy: cy + pt.y * (size / 2) });
-        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
-            const progress = i / (total - 1);
-            const hue = (1 - progress) * 240;
-            return { color: `hsla(${hue}, 80%, 58%, 0.85)`, width: 2 };
-        });
-
-        // Glow dot at end
-        const last = pts[pts.length - 1];
-        const lx = cx + last.x * (size / 2);
-        const ly = cy + last.y * (size / 2);
-        ctx.beginPath();
-        ctx.arc(lx, ly, 4, 0, Math.PI * 2);
-        ctx.fillStyle = '#ff4081';
-        ctx.shadowColor = '#ff4081';
-        ctx.shadowBlur = 12;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-    }
-
-    function dismissPostcard() {
+    let dismissPostcard = function() {
         postcardOverlay.classList.remove('visible');
+        const banner = document.getElementById('postcard-mining-banner');
+        if (banner) { banner.classList.remove('visible', 'mined'); banner.innerHTML = ''; }
         if (postcardTimeout) { clearInterval(postcardTimeout); postcardTimeout = null; }
-    }
+    };
 
-    postcardOverlay.addEventListener('click', dismissPostcard);
+    postcardOverlay.addEventListener('click', () => dismissPostcard());
 
     // =========================================================================
     // Phase space (velocity vs position)
@@ -1476,77 +1482,63 @@
     }
 
     // =========================================================================
-    // Mining feedback
+    // Mining feedback (integrated into postcard overlay)
     // =========================================================================
-    function showMiningResult(success, block, stats, recId, zerosNeeded, zerosFound, rarity) {
-        let overlay = document.getElementById('mining-overlay');
-        if (!overlay) {
-            overlay = document.createElement('div');
-            overlay.id = 'mining-overlay';
-            overlay.style.cssText = `
-                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-                display: flex; align-items: center; justify-content: center;
-                z-index: 9999; pointer-events: none;
-                transition: opacity 0.5s;
-            `;
-            document.body.appendChild(overlay);
-        }
-        overlay.style.opacity = '1';
-        overlay.style.pointerEvents = 'all';
+    const miningBanner = document.getElementById('postcard-mining-banner');
 
-        // Rarity colors
+    function updatePostcardMining(success, block, rarity, recId, zerosNeeded, zerosFound) {
         const r = rarity || {name: 'Common', color: '#8b949e', bg: '#161b22'};
 
         if (success) {
             const id = block.recording_id;
             const zeroCount = (id.match(/0/g) || []).length;
             const idDisplay = highlightZeros(id, r.color);
-            overlay.innerHTML = `
-                <div style="background:${r.bg};border:3px solid ${r.color};padding:48px 64px;border-radius:24px;
-                    text-align:center;box-shadow:0 0 80px ${r.color}44, 0 0 40px ${r.color}22;pointer-events:auto;">
-                    <div style="font-size:56px;margin-bottom:8px;">⛏️</div>
-                    <div style="font-size:14px;text-transform:uppercase;letter-spacing:3px;color:${r.color};margin-bottom:4px;">${r.name}</div>
-                    <div style="font-size:32px;font-weight:bold;color:#fff;margin-bottom:4px;">BLOCK MINED!</div>
-                    <div style="font-size:14px;color:rgba(255,255,255,0.6);margin-bottom:16px;">Block #${block.index}</div>
-                    <div style="font-family:monospace;font-size:52px;color:#fff;margin:12px 0;text-shadow:0 0 20px ${r.color}66;">
-                        #${idDisplay}
-                    </div>
-                    <div style="margin-top:16px;font-size:16px;color:${r.color};font-weight:bold;">
-                        NFT #${block.index} — ${r.name}
-                    </div>
-                    <div style="margin-top:8px;font-size:12px;color:rgba(255,255,255,0.5);">${zeroCount} zero${zeroCount !== 1 ? 's' : ''} in ID</div>
-                </div>
+            miningBanner.style.background = r.bg;
+            miningBanner.style.border = `3px solid ${r.color}`;
+            miningBanner.style.boxShadow = `0 0 60px ${r.color}66, 0 0 120px ${r.color}22`;
+            miningBanner.innerHTML = `
+                <div class="mined-icon">⛏️</div>
+                <div class="mined-title" style="color:#fff;">BLOCK MINED!</div>
+                <div class="mined-rarity" style="color:${r.color}; text-shadow: 0 0 20px ${r.color}88;">${r.name}</div>
+                <div style="font-family:monospace;font-size:28px;color:#fff;margin-top:8px;">#${idDisplay}</div>
+                <div class="mined-sub" style="color:${r.color};">Block #${block.index} — ${zeroCount} zero${zeroCount !== 1 ? 's' : ''} in ID</div>
             `;
+            miningBanner.classList.add('mined');
         } else {
-            const id = recId || '??????';
-            const zeros = zerosFound || (id.match(/0/g) || []).length;
+            const id = recId || '';
+            const zeros = zerosFound ?? (id.match(/0/g) || []).length;
             const needed = zerosNeeded || 1;
-            const idDisplay = highlightZeros(id, r.color);
-            overlay.innerHTML = `
-                <div style="background:${r.bg};border:2px solid ${r.color}88;padding:32px 48px;border-radius:16px;
-                    text-align:center;pointer-events:auto;">
-                    <div style="font-size:12px;text-transform:uppercase;letter-spacing:2px;color:${r.color};margin-bottom:4px;">${r.name}</div>
-                    <div style="font-family:monospace;font-size:36px;color:#e0e0e0;margin-bottom:8px;">
-                        #${idDisplay}
-                    </div>
-                    <div style="font-size:14px;color:#da3633;">
-                        Needed ${needed} zero${needed !== 1 ? 's' : ''} — found ${zeros}
-                    </div>
-                    <div style="margin-top:8px;font-size:12px;color:rgba(255,255,255,0.4);">
-                        ${stats ? stats.total_attempts + ' attempts so far' : ''}
-                    </div>
-                </div>
+            miningBanner.style.background = r.bg;
+            miningBanner.style.border = `1px solid ${r.color}66`;
+            miningBanner.style.boxShadow = 'none';
+            miningBanner.innerHTML = `
+                <div class="mined-rarity" style="color:${r.color}; font-size: 28px;">${r.name}</div>
+                <div class="mined-sub">Needed ${needed} zero${needed !== 1 ? 's' : ''} — found ${zeros}</div>
             `;
+            miningBanner.classList.remove('mined');
         }
 
-        const hideDelay = success ? 7000 : 3000;
-        setTimeout(() => { overlay.style.opacity = '0'; overlay.style.pointerEvents = 'none'; }, hideDelay);
-        setTimeout(() => { overlay.innerHTML = ''; }, hideDelay + 500);
+        miningBanner.classList.add('visible');
     }
 
     // =========================================================================
     // Init
     // =========================================================================
+    // Sync UI controls with persisted state
+    speedSlider.value = state.speed;
+    speedLabel.textContent = state.speed + '\u00d7';
+    trailSlider.value = state.trailLength;
+    trailLabel.textContent = state.trailLength;
+    durationSlider.value = state.recordDuration;
+    durationLabel.textContent = state.recordDuration + 's';
+    historySlider.value = state.historyCount;
+    historyLabel.textContent = state.historyCount;
+    chkPhaseSpace.checked = state.phaseSpace;
+    chk3dRibbon.checked = state.ribbon3d;
+    chkQrPostcard.checked = state.qrPostcard;
+    if (state.phaseSpace) canvasPhase.style.display = 'block';
+    if (state.ribbon3d) { threeContainer.style.display = 'block'; init3DRibbon(); }
+
     loadTotalCount();
     connectWS();
     loadRecentRecordings();

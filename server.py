@@ -11,6 +11,9 @@ import serial
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+
+from blockchain import Blockchain, get_rarity
 
 app = FastAPI()
 
@@ -112,6 +115,9 @@ def _db_trim():
 _init_db()
 _load_recordings()
 
+# Blockchain instance
+blockchain = Blockchain()
+
 
 async def broadcast(message: dict):
     """Send a message to all connected WebSocket clients."""
@@ -149,6 +155,26 @@ async def handle_live_point(x: float, y: float, t: float | None = None):
                 "points": recording_state["points"],
                 "duration": recording_state["duration"]
             })
+            # Attempt to mine a block
+            block = blockchain.try_mine_block(
+                recording_state["points"], rec_id
+            )
+            if block:
+                await broadcast({
+                    "type": "block_mined",
+                    "block": block.to_dict(),
+                    "stats": blockchain.get_stats(),
+                    "rarity": get_rarity(rec_id),
+                })
+            else:
+                await broadcast({
+                    "type": "mining_failed",
+                    "recording_id": rec_id,
+                    "zeros_needed": blockchain.difficulty,
+                    "zeros_found": rec_id.count('0'),
+                    "rarity": get_rarity(rec_id),
+                    "stats": blockchain.get_stats(),
+                })
             recording_state["points"] = []
 
 
@@ -377,6 +403,14 @@ async def root():
     return FileResponse(static_dir / "index.html")
 
 
+@app.get("/favicon.ico")
+async def favicon():
+    favicon_path = static_dir / "favicon.svg"
+    if favicon_path.exists():
+        return FileResponse(favicon_path, media_type="image/svg+xml")
+    return JSONResponse(content=None, status_code=204)
+
+
 @app.get("/browse")
 async def browse_page():
     return FileResponse(static_dir / "browse.html")
@@ -421,6 +455,79 @@ async def api_recording_detail(rec_id: str):
         if r["id"] == rec_id:
             return JSONResponse(r)
     return JSONResponse({"error": "not found"}, status_code=404)
+
+
+# ---------------------------------------------------------------------------
+# Blockchain routes
+# ---------------------------------------------------------------------------
+
+@app.get("/blockchain")
+async def blockchain_page():
+    return FileResponse(static_dir / "blockchain.html")
+
+
+@app.get("/halloffame")
+async def halloffame_page():
+    return FileResponse(static_dir / "halloffame.html")
+
+
+@app.get("/wallet")
+async def wallet_page():
+    return FileResponse(static_dir / "wallet.html")
+
+
+@app.get("/api/blockchain")
+async def api_blockchain():
+    """Return the full chain."""
+    chain_data = []
+    for block in blockchain.chain:
+        d = block.to_dict()
+        d["rarity"] = get_rarity(block.recording_id)
+        chain_data.append(d)
+    return JSONResponse(chain_data)
+
+
+@app.get("/api/blockchain/stats")
+async def api_blockchain_stats():
+    """Return blockchain statistics."""
+    return JSONResponse(blockchain.get_stats())
+
+
+@app.get("/api/blockchain/nfts")
+async def api_blockchain_nfts():
+    """Return all mined blocks as NFT data (excludes genesis)."""
+    nfts = []
+    for block in blockchain.chain:
+        if block.index == 0:
+            continue
+        nfts.append({
+            "recording_id": block.recording_id,
+            "recording_hash": block.recording_hash,
+            "block_index": block.index,
+            "miner_address": block.miner_address,
+            "timestamp": block.timestamp,
+            "difficulty": block.difficulty,
+            "rarity": get_rarity(block.recording_id),
+        })
+    return JSONResponse(nfts)
+
+
+class DifficultyRequest(BaseModel):
+    difficulty: int
+
+
+@app.post("/api/blockchain/difficulty")
+async def api_set_difficulty(req: DifficultyRequest):
+    """Set the mining difficulty."""
+    blockchain.set_difficulty(req.difficulty)
+    return JSONResponse({"difficulty": blockchain.difficulty})
+
+
+@app.delete("/api/blockchain")
+async def api_reset_blockchain():
+    """Reset the blockchain."""
+    blockchain.reset()
+    return JSONResponse({"status": "reset"})
 
 
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
