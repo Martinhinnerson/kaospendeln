@@ -2,3 +2,5 @@ fastapi>=0.136.3
 pyserial>=3.5
 uvicorn[standard]>=0.48.0
 websockets>=16.0
+Pillow>=10.0
+cryptography>=41.0

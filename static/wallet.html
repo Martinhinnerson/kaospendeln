@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaospendeln - Wallet</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        body {
+            background: var(--bg-dark);
+            padding: 20px;
+        }
+
+        /* Wallet card */
+        .wallet-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-muted);
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 500px;
+            margin-bottom: 24px;
+        }
+        .wallet-card.active { border-color: #f0b90b; }
+        .wallet-address {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 32px;
+            color: #f0b90b;
+            font-weight: bold;
+            margin: 8px 0;
+        }
+        .wallet-name {
+            font-size: 16px;
+            color: rgba(255,255,255,0.7);
+        }
+        .wallet-pubkey {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: rgba(255,255,255,0.3);
+            word-break: break-all;
+            margin-top: 8px;
+        }
+        .wallet-status {
+            display: inline-block;
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-top: 8px;
+            font-weight: bold;
+        }
+        .wallet-status.connected { background: #238636; color: #fff; }
+        .wallet-status.disconnected { background: #30363d; color: rgba(255,255,255,0.5); }
+
+        /* Create form */
+        .form-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .form-row input {
+            flex: 1;
+            padding: 10px 14px;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            color: #e0e0e0;
+            font-size: 14px;
+        }
+        .form-row input:focus { outline: none; border-color: #f0b90b; }
+
+        /* NFT grid */
+        .nft-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        /* Saved wallets list */
+        .wallet-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .wallet-chip {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 12px 16px;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+        .wallet-chip:hover { border-color: #58a6ff; }
+        .wallet-chip.active { border-color: #f0b90b; }
+        .wallet-chip .chip-address {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            color: #f0b90b;
+            font-weight: bold;
+        }
+        .wallet-chip .chip-name {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            margin-top: 2px;
+        }
+
+        .section { margin-bottom: 32px; }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <a href="/">← Tillbaka</a>
+        <a href="/browse">Inspelningar</a>
+        <a href="/blockchain">Blockchain</a>
+        <a href="/wallet">Wallet</a>
+    </nav>
+
+    <h1>👛 Plånbok</h1>
+    <p class="subtitle">Din identitet på blockkedjan</p>
+
+    <!-- Active wallet -->
+    <div class="section">
+        <h2>Aktiv plånbok</h2>
+        <div id="active-wallet">
+            <div class="wallet-card" id="wallet-card">
+                <div class="wallet-name" id="wallet-name">Ingen plånbok ansluten</div>
+                <div class="wallet-address" id="wallet-address">—</div>
+                <div class="wallet-pubkey" id="wallet-pubkey"></div>
+                <div><span class="wallet-status disconnected" id="wallet-status">Ej ansluten</span></div>
+            </div>
+            <p class="info-text">
+                När en plånbok är aktiv krediteras alla block du utvinner till din adress.<br>
+                Din plånbok sparas i webbläsaren — kom tillbaka när som helst för att se dina NFT:er.
+            </p>
+            <button class="btn btn-danger" id="btn-disconnect" style="display:none;">Koppla från plånbok</button>
+        </div>
+    </div>
+
+    <!-- Create or connect -->
+    <div class="section">
+        <h2>Skapa ny plånbok</h2>
+        <div class="form-row">
+            <input type="text" id="input-name" placeholder="Ditt namn (valfritt)" maxlength="30">
+            <button class="btn btn-primary" id="btn-create">Skapa plånbok</button>
+        </div>
+    </div>
+
+    <!-- Connect existing -->
+    <div class="section">
+        <h2>Anslut befintlig plånbok</h2>
+        <p class="info-text">Välj en tidigare skapad plånbok att använda för mining:</p>
+        <div class="wallet-list" id="wallet-list">
+            <em style="color:rgba(255,255,255,0.3);">Laddar plånböcker...</em>
+        </div>
+    </div>
+
+    <!-- My NFTs -->
+    <div class="section">
+        <h2>Mina NFT:er</h2>
+        <div id="nft-section">
+            <p class="info-text" id="nft-empty">Anslut en plånbok för att se dina NFT:er.</p>
+            <div class="nft-grid" id="nft-grid"></div>
+        </div>
+    </div>
+
+    <script src="/static/draw.js"></script>
+    <script src="/static/recording.js"></script>
+    <script>
+    // --- State ---
+    let activeWallet = null; // {address, name, public_key}
+
+    // --- DOM ---
+    const walletCard = document.getElementById('wallet-card');
+    const walletName = document.getElementById('wallet-name');
+    const walletAddress = document.getElementById('wallet-address');
+    const walletPubkey = document.getElementById('wallet-pubkey');
+    const walletStatus = document.getElementById('wallet-status');
+    const btnDisconnect = document.getElementById('btn-disconnect');
+    const btnCreate = document.getElementById('btn-create');
+    const inputName = document.getElementById('input-name');
+    const walletListEl = document.getElementById('wallet-list');
+    const nftGrid = document.getElementById('nft-grid');
+    const nftEmpty = document.getElementById('nft-empty');
+
+    // --- LocalStorage ---
+    function saveActiveAddress(address) {
+        if (address) localStorage.setItem('kaos_wallet', address);
+        else localStorage.removeItem('kaos_wallet');
+    }
+    function loadActiveAddress() {
+        return localStorage.getItem('kaos_wallet');
+    }
+
+    // --- Render ---
+    function renderActiveWallet() {
+        if (activeWallet) {
+            walletCard.classList.add('active');
+            walletName.textContent = activeWallet.name || 'Anonym';
+            walletAddress.textContent = activeWallet.address;
+            walletPubkey.textContent = 'Publik nyckel: ' + activeWallet.public_key;
+            walletStatus.textContent = 'Ansluten';
+            walletStatus.className = 'wallet-status connected';
+            btnDisconnect.style.display = 'inline-block';
+        } else {
+            walletCard.classList.remove('active');
+            walletName.textContent = 'Ingen plånbok ansluten';
+            walletAddress.textContent = '—';
+            walletPubkey.textContent = '';
+            walletStatus.textContent = 'Ej ansluten';
+            walletStatus.className = 'wallet-status disconnected';
+            btnDisconnect.style.display = 'none';
+        }
+    }
+
+    async function loadWalletList() {
+        const res = await fetch('/api/wallets');
+        const wallets = await res.json();
+        walletListEl.innerHTML = '';
+        if (wallets.length === 0) {
+            walletListEl.innerHTML = '<em style="color:rgba(255,255,255,0.3);">Inga plånböcker ännu. Skapa en ovan!</em>';
+            return;
+        }
+        wallets.forEach(w => {
+            const chip = document.createElement('div');
+            chip.className = 'wallet-chip' + (activeWallet?.address === w.address ? ' active' : '');
+            chip.innerHTML = `
+                <div class="chip-address">${w.address}</div>
+                <div class="chip-name">${w.name || 'Anonym'}</div>
+            `;
+            chip.addEventListener('click', () => connectWallet(w));
+            walletListEl.appendChild(chip);
+        });
+    }
+
+    async function loadNFTs() {
+        nftGrid.innerHTML = '';
+        if (!activeWallet) {
+            nftEmpty.style.display = 'block';
+            return;
+        }
+        const res = await fetch(`/api/wallet/${activeWallet.address}/nfts`);
+        const nfts = await res.json();
+        if (nfts.length === 0) {
+            nftEmpty.style.display = 'block';
+            nftEmpty.textContent = 'Inga NFT:er ännu. Sväng pendeln och mine:a några block!';
+            return;
+        }
+        nftEmpty.style.display = 'none';
+        for (const nftData of nfts) {
+            const rec = Recording.fromNft(nftData);
+            await rec.loadPoints();
+            const card = rec.createThumbnailCard({
+                onClick: (r) => { window.location.href = r.detailUrl; }
+            });
+            nftGrid.appendChild(card);
+        }
+    }
+
+    // --- Actions ---
+    async function createWallet() {
+        const name = inputName.value.trim();
+        const res = await fetch(`/api/wallet/new?name=${encodeURIComponent(name)}`);
+        const wallet = await res.json();
+        connectWallet(wallet);
+        inputName.value = '';
+        loadWalletList();
+    }
+
+    function connectWallet(wallet) {
+        activeWallet = wallet;
+        saveActiveAddress(wallet.address);
+        renderActiveWallet();
+        loadWalletList();
+        loadNFTs();
+    }
+
+    function disconnectWallet() {
+        activeWallet = null;
+        saveActiveAddress(null);
+        renderActiveWallet();
+        loadWalletList();
+        loadNFTs();
+    }
+
+    // --- Init ---
+    async function init() {
+        // Try to restore from localStorage
+        const savedAddr = loadActiveAddress();
+        if (savedAddr) {
+            const res = await fetch('/api/wallets');
+            const wallets = await res.json();
+            const found = wallets.find(w => w.address === savedAddr);
+            if (found) activeWallet = found;
+        }
+        renderActiveWallet();
+        loadWalletList();
+        loadNFTs();
+    }
+
+    btnCreate.addEventListener('click', createWallet);
+    btnDisconnect.addEventListener('click', disconnectWallet);
+    inputName.addEventListener('keydown', e => { if (e.key === 'Enter') createWallet(); });
+
+    init();
+    </script>
+</body>
+</html>

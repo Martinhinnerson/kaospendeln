@@ -4,18 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaospendeln</title>
+    <link rel="stylesheet" href="/static/common.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            background: #1a1a2e;
-            color: #e0e0e0;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             overflow: hidden;
             height: 100vh;
             display: flex;
             flex-direction: column;
+            min-height: unset;
         }
 
         /* Header */
@@ -208,6 +206,19 @@
             pointer-events: none;
             z-index: 2;
         }
+        .cell-nft-badge {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            font-size: 10px;
+            font-weight: bold;
+            background: #f0b90b;
+            color: #000;
+            padding: 2px 6px;
+            border-radius: 4px;
+            pointer-events: none;
+            z-index: 2;
+        }
         .cell-type {
             position: absolute;
             top: 6px;
@@ -391,6 +402,13 @@
             font-size: 15px;
             color: rgba(255,255,255,0.4);
         }
+        #postcard-rarity {
+            margin-bottom: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            letter-spacing: 1px;
+        }
         #postcard-footer {
             margin-top: 20px;
             text-align: center;
@@ -434,17 +452,19 @@
             <span class="main-text">Tryck p&aring; knappen f&ouml;r att spela in</span>
             <span class="sub-text">Press the button to record</span>
         </div>
-        <span id="status" class="status disconnected">Disconnected</span>
-        <a href="/browse" class="header-link">Historik</a>
+        <span id="status" class="status disconnected">Fr&aring;nkopplad</span>
+        <a href="/browse" class="header-link">Inspelningar</a>
+        <a href="/blockchain" class="header-link bc-only" style="color:#f0b90b;">⛓️</a>
+        <a href="/wallet" class="header-link bc-only" style="color:#f0b90b;">👛</a>
         <img src="/static/img/SICK-logo-blue.svg" alt="SICK" class="header-logo header-logo-sick">
         <button id="admin-toggle">&#x22EF;</button>
     </div>
 
     <div id="admin-panel">
-        <h3>Admin Controls</h3>
+        <h3>Adminkontroller</h3>
         <div>
-            <button class="admin-btn red" id="btn-record">&#x25CF; Record</button>
-            <button class="admin-btn orange" id="btn-pause">&#x23F8; Pause Live</button>
+            <button class="admin-btn red" id="btn-record">&#x25CF; Spela in</button>
+            <button class="admin-btn orange" id="btn-pause">&#x23F8; Pausa live</button>
             <button class="admin-btn blue" id="btn-export" disabled>&#x2B07; CSV</button>
         </div>
         <div class="admin-row">
@@ -468,7 +488,12 @@
             <span id="history-label">3</span>
         </div>
         <hr style="border-color: #0f3460; margin: 12px 0;">
-        <h3>Experimental</h3>
+        <h3>Experimentellt</h3>
+        <div class="admin-row">
+            <label style="min-width:auto;">
+                <input type="checkbox" id="chk-blockchain"> ⛓️ Blockchain / NFT
+            </label>
+        </div>
         <div class="admin-row">
             <label style="min-width:auto;">
                 <input type="checkbox" id="chk-phase-space"> Fasrum / Phase space
@@ -484,6 +509,11 @@
                 <input type="checkbox" id="chk-qr-postcard" checked> Vykort / Postcard
             </label>
         </div>
+        <div class="admin-row">
+            <label style="min-width:auto;">
+                <input type="checkbox" id="chk-test-mode"> 🔁 Test mode (continuous)
+            </label>
+        </div>
         <hr style="border-color: #0f3460; margin: 12px 0;">
         <button class="admin-btn red" id="btn-clear-db">&#x1F5D1; Rensa databas / Clear DB</button>
     </div>
@@ -496,7 +526,7 @@
             <canvas id="canvas-phase" style="display:none;"></canvas>
             <div id="three-container" style="display:none;"></div>
             <div class="countdown" id="countdown-live"></div>
-            <div id="pause-overlay">&#x23F8; PAUSED</div>
+            <div id="pause-overlay">&#x23F8; PAUSAD</div>
         </div>
 
         <div class="divider"></div>
@@ -519,6 +549,7 @@
             <div class="pc-title">Ditt unika m&ouml;nster</div>
             <div class="pc-subtitle">Your unique pattern</div>
         </div>
+        <div id="postcard-rarity"></div>
         <div id="postcard-frame">
             <canvas id="postcard-canvas"></canvas>
             <div id="postcard-branding">
@@ -558,7 +589,10 @@
         phaseSpace: false,
         ribbon3d: false,
         qrPostcard: true,
+        testMode: false,
+        blockchainEnabled: localStorage.getItem('kaos_blockchain') === 'true',
         dailyCount: 0,
+        minedIds: new Set(),    // recording IDs that mined a block
     };
 
     // =========================================================================
@@ -594,16 +628,8 @@
     const chkQrPostcard = document.getElementById('chk-qr-postcard');
 
     // =========================================================================
-    // Canvas sizing
+    // Canvas sizing (sizeCanvas is in draw.js)
     // =========================================================================
-    function sizeCanvas(canvas) {
-        const rect = canvas.parentElement.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) return;
-        canvas.width = rect.width * devicePixelRatio;
-        canvas.height = rect.height * devicePixelRatio;
-        const ctx = canvas.getContext('2d');
-        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    }
 
     function resizeAll() {
         sizeCanvas(canvasLive);
@@ -623,29 +649,9 @@
     // =========================================================================
     // Coordinate helpers
     // =========================================================================
-    function normalizePoints(points) {
-        if (points.length === 0) return [];
-        const xs = points.map(p => p.x);
-        const ys = points.map(p => p.y);
-        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
-        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
-        const centered = points.map(p => ({ x: p.x - meanX, y: p.y - meanY, t: p.t }));
-        const maxAbs = Math.max(...centered.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))), 0.001);
-        return centered.map(p => ({ x: p.x / maxAbs, y: p.y / maxAbs, t: p.t }));
-    }
-
-    function toCanvasCoord(canvas, nx, ny) {
-        const w = canvas.width / devicePixelRatio;
-        const h = canvas.height / devicePixelRatio;
-        const size = Math.min(w, h) * 0.85;
-        return {
-            cx: w / 2 + nx * (size / 2),
-            cy: h / 2 + ny * (size / 2)
-        };
-    }
-
-    // =========================================================================
-    // progressColor and drawSmoothTrail are in draw.js
+    // normalizePoints, toCanvasCoord, progressColor, getRarity, RARITY_TIERS,
+    // sizeCanvas, drawStaticTrailMap, startPlaybackAnimation
+    // are all provided by draw.js (loaded above)
 
     // =========================================================================
     // Draw live trail (fading blue)
@@ -704,23 +710,6 @@
     }
 
     // =========================================================================
-    // Draw static trail map (full recording, color = time)
-    // =========================================================================
-    function drawStaticOnCanvas(canvas, pts) {
-        const ctx = canvas.getContext('2d');
-        const w = canvas.width / devicePixelRatio;
-        const h = canvas.height / devicePixelRatio;
-        ctx.clearRect(0, 0, w, h);
-        if (pts.length < 2) return;
-
-        const coordFn = (pt) => toCanvasCoord(canvas, pt.x, pt.y);
-        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
-            const progress = i / (total - 1);
-            return { color: progressColor(progress, 0.8), width: 1.5 };
-        });
-    }
-
-    // =========================================================================
     // Recording grid management
     // =========================================================================
     function buildGrid() {
@@ -759,6 +748,19 @@
             label.className = 'cell-label';
             label.textContent = `#${rec.id || (globalIdx + 1)}`;
             cell.appendChild(label);
+            if (rec.id) {
+                if (state.blockchainEnabled) {
+                    const r = getRarity(rec.id);
+                    cell.style.background = r.bg;
+                    if (state.minedIds.has(rec.id)) {
+                        const nftBadge = document.createElement('span');
+                        nftBadge.className = 'cell-nft-badge';
+                        nftBadge.style.background = r.color;
+                        nftBadge.textContent = `⛏️ ${r.name}`;
+                        cell.appendChild(nftBadge);
+                    }
+                }
+            }
             cell.addEventListener('click', () => selectRecording(globalIdx));
             recordingsGrid.appendChild(cell);
         });
@@ -786,6 +788,19 @@
             label.className = 'cell-label';
             label.textContent = `#${rec.id || (globalIdx + 1)}`;
             cell.appendChild(label);
+            if (rec.id) {
+                if (state.blockchainEnabled) {
+                    const r = getRarity(rec.id);
+                    cell.style.background = r.bg;
+                    if (state.minedIds.has(rec.id)) {
+                        const nftBadge = document.createElement('span');
+                        nftBadge.className = 'cell-nft-badge';
+                        nftBadge.style.background = r.color;
+                        nftBadge.textContent = `⛏️ ${r.name}`;
+                        cell.appendChild(nftBadge);
+                    }
+                }
+            }
             cell.addEventListener('click', () => selectRecording(globalIdx));
             recordingsGrid.appendChild(cell);
         });
@@ -809,7 +824,7 @@
         document.querySelectorAll('canvas[data-cell-type="map"]').forEach(canvas => {
             const idx = parseInt(canvas.dataset.recIndex);
             const rec = state.recordings[idx];
-            if (rec) drawStaticOnCanvas(canvas, rec.normalized);
+            if (rec) drawStaticTrailMap(canvas, rec.normalized);
         });
     }
 
@@ -906,13 +921,13 @@
 
         state.ws.onopen = () => {
             state.connected = true;
-            statusEl.textContent = 'Connected';
+            statusEl.textContent = 'Ansluten';
             statusEl.className = 'status connected';
         };
 
         state.ws.onclose = () => {
             state.connected = false;
-            statusEl.textContent = 'Disconnected';
+            statusEl.textContent = 'Frånkopplad';
             statusEl.className = 'status disconnected';
             setTimeout(connectWS, 2000);
         };
@@ -925,9 +940,10 @@
             }
 
             if (msg.type === 'recording_started') {
+                dismissPostcard();
                 state.recording = true;
                 state.recordStartTime = Date.now();
-                statusEl.textContent = 'Recording...';
+                statusEl.textContent = 'Spelar in...';
                 statusEl.className = 'status recording';
                 btnRecord.disabled = true;
             }
@@ -943,14 +959,33 @@
                 };
                 state.recordings.push(rec);
                 state.selectedIndex = state.recordings.length - 1;
-                statusEl.textContent = 'Connected';
+                statusEl.textContent = 'Ansluten';
                 statusEl.className = 'status connected';
                 btnRecord.disabled = false;
                 btnExport.disabled = false;
                 rightPromptEl.classList.add('hidden');
                 incrementDaily();
                 buildGrid();
-                if (state.qrPostcard) showPostcard(rec.normalized, rec.id);
+                if (state.qrPostcard && !state.testMode) showPostcard(rec.normalized, rec.id);
+
+                // Test mode: auto-start next recording after a short delay
+                if (state.testMode) {
+                    setTimeout(() => {
+                        if (state.testMode && state.ws && state.connected) {
+                            const wallet = localStorage.getItem('kaos_wallet') || undefined;
+                            state.ws.send(JSON.stringify({ action: 'record', duration: state.recordDuration, miner_address: wallet }));
+                        }
+                    }, 2000);
+                }
+            }
+
+            if (msg.type === 'block_mined' && state.blockchainEnabled) {
+                state.minedIds.add(msg.block.recording_id);
+                buildGrid();
+                showMiningResult(true, msg.block, msg.stats, null, null, null, msg.rarity);
+            }
+            if (msg.type === 'mining_failed' && state.blockchainEnabled) {
+                showMiningResult(false, null, msg.stats, msg.recording_id, msg.zeros_needed, msg.zeros_found, msg.rarity);
             }
         };
     }
@@ -970,13 +1005,14 @@
 
     btnRecord.addEventListener('click', () => {
         if (state.ws && state.connected) {
-            state.ws.send(JSON.stringify({ action: 'record', duration: state.recordDuration }));
+            const wallet = localStorage.getItem('kaos_wallet') || undefined;
+            state.ws.send(JSON.stringify({ action: 'record', duration: state.recordDuration, miner_address: wallet }));
         }
     });
 
     btnPause.addEventListener('click', () => {
         state.livePaused = !state.livePaused;
-        btnPause.textContent = state.livePaused ? '\u25B6 Resume Live' : '\u23F8 Pause Live';
+        btnPause.textContent = state.livePaused ? '\u25B6 Återuppta live' : '\u23F8 Pausa live';
         pauseOverlay.classList.toggle('visible', state.livePaused);
     });
 
@@ -994,7 +1030,7 @@
     });
 
     document.getElementById('btn-clear-db').addEventListener('click', async () => {
-        if (!confirm('Rensa alla inspelningar? / Clear all recordings?')) return;
+        if (!confirm('Rensa alla inspelningar?')) return;
         const res = await fetch('/api/recordings', { method: 'DELETE' });
         if (res.ok) {
             state.recordings = [];
@@ -1047,6 +1083,38 @@
         state.qrPostcard = chkQrPostcard.checked;
     });
 
+    const chkTestMode = document.getElementById('chk-test-mode');
+    chkTestMode.addEventListener('change', () => {
+        state.testMode = chkTestMode.checked;
+        if (state.testMode && !state.recording && state.ws && state.connected) {
+            // Start the first recording immediately
+            const wallet = localStorage.getItem('kaos_wallet') || undefined;
+            state.ws.send(JSON.stringify({ action: 'record', duration: state.recordDuration, miner_address: wallet }));
+        }
+    });
+
+    const chkBlockchain = document.getElementById('chk-blockchain');
+    chkBlockchain.checked = state.blockchainEnabled;
+    function applyBlockchainToggle() {
+        document.querySelectorAll('.bc-only').forEach(el => {
+            el.style.display = state.blockchainEnabled ? '' : 'none';
+        });
+        buildGrid();
+    }
+    chkBlockchain.addEventListener('change', () => {
+        state.blockchainEnabled = chkBlockchain.checked;
+        localStorage.setItem('kaos_blockchain', state.blockchainEnabled ? 'true' : 'false');
+        applyBlockchainToggle();
+        if (state.blockchainEnabled && state.minedIds.size === 0) {
+            // Load chain data now
+            fetch('/api/blockchain').then(r => r.json()).then(chain => {
+                state.minedIds = new Set(chain.filter(b => b.index > 0).map(b => b.recording_id));
+                buildGrid();
+            }).catch(() => {});
+        }
+    });
+    applyBlockchainToggle();
+
     // =========================================================================
     // Total counter (from server DB)
     // =========================================================================
@@ -1079,10 +1147,31 @@
     let postcardTimeout = null;
 
     function showPostcard(normalizedPts, recId) {
+        const r = getRarity(recId);
         // Set date and ID
         const now = new Date();
         postcardDate.textContent = now.toLocaleDateString('sv-SE') + ' ' + now.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
         document.getElementById('postcard-id').textContent = '#' + recId;
+
+        // Rarity badge (only if blockchain enabled)
+        const rarityEl = document.getElementById('postcard-rarity');
+        if (state.blockchainEnabled) {
+            const zeros = (recId.match(/0/g) || []).length;
+            rarityEl.textContent = `${r.name} \u2014 ${zeros} noll${zeros !== 1 ? 'or' : 'a'}`;
+            rarityEl.style.color = r.color;
+        } else {
+            rarityEl.textContent = '';
+        }
+
+        // Color the frame border with rarity
+        const frame = document.getElementById('postcard-frame');
+        if (state.blockchainEnabled) {
+            frame.style.borderColor = r.color + '88';
+            frame.style.boxShadow = `0 0 60px ${r.color}22`;
+        } else {
+            frame.style.borderColor = '';
+            frame.style.boxShadow = '';
+        }
 
         postcardOverlay.classList.add('visible');
 
@@ -1108,16 +1197,13 @@
     }
 
     function drawPostcardArt(ctx, w, h, pts) {
-        // Dark background
+        // Use shared drawPostcard logic but with custom centerY for postcard overlay
         ctx.fillStyle = '#1a1a2e';
         ctx.fillRect(0, 0, w, h);
-
-        // Draw the full trail with time-based coloring
         if (pts.length < 2) return;
         const size = Math.min(w, h * 0.7) * 0.8;
         const cx = w / 2;
-        const cy = h * 0.4; // draw in upper portion to leave room for branding
-
+        const cy = h * 0.4;
         const coordFn = (pt) => ({ cx: cx + pt.x * (size / 2), cy: cy + pt.y * (size / 2) });
         drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
             const progress = i / (total - 1);
@@ -1353,25 +1439,30 @@
     // =========================================================================
     async function loadRecentRecordings() {
         try {
-            const res = await fetch('/api/recordings');
-            if (!res.ok) return;
-            const list = await res.json();
-            // Take the last N recordings matching historyCount
-            const recent = list.slice(-state.historyCount);
-            for (const meta of recent) {
-                // Skip if already loaded (e.g. from WS)
-                if (state.recordings.some(r => r.id === meta.id)) continue;
-                const detail = await fetch(`/api/recordings/${meta.id}`);
-                if (!detail.ok) continue;
-                const data = await detail.json();
-                const rec = {
-                    id: data.id,
-                    points: data.points,
-                    duration: data.duration,
-                    normalized: normalizePoints(data.points),
-                    playbackStart: performance.now(),
-                };
-                state.recordings.push(rec);
+            const fetches = [fetch('/api/recordings')];
+            if (state.blockchainEnabled) fetches.push(fetch('/api/blockchain'));
+            const [recRes, chainRes] = await Promise.all(fetches);
+            if (recRes.ok) {
+                const list = await recRes.json();
+                const recent = list.slice(-state.historyCount);
+                for (const meta of recent) {
+                    if (state.recordings.some(r => r.id === meta.id)) continue;
+                    const detail = await fetch(`/api/recordings/${meta.id}`);
+                    if (!detail.ok) continue;
+                    const data = await detail.json();
+                    const rec = {
+                        id: data.id,
+                        points: data.points,
+                        duration: data.duration,
+                        normalized: normalizePoints(data.points),
+                        playbackStart: performance.now(),
+                    };
+                    state.recordings.push(rec);
+                }
+            }
+            if (chainRes && chainRes.ok) {
+                const chain = await chainRes.json();
+                state.minedIds = new Set(chain.filter(b => b.index > 0).map(b => b.recording_id));
             }
             if (state.recordings.length > 0) {
                 state.selectedIndex = state.recordings.length - 1;
@@ -1382,6 +1473,75 @@
         } catch (e) {
             // Silently ignore — server may not have recordings yet
         }
+    }
+
+    // =========================================================================
+    // Mining feedback
+    // =========================================================================
+    function showMiningResult(success, block, stats, recId, zerosNeeded, zerosFound, rarity) {
+        let overlay = document.getElementById('mining-overlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'mining-overlay';
+            overlay.style.cssText = `
+                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                display: flex; align-items: center; justify-content: center;
+                z-index: 9999; pointer-events: none;
+                transition: opacity 0.5s;
+            `;
+            document.body.appendChild(overlay);
+        }
+        overlay.style.opacity = '1';
+        overlay.style.pointerEvents = 'all';
+
+        // Rarity colors
+        const r = rarity || {name: 'Common', color: '#8b949e', bg: '#161b22'};
+
+        if (success) {
+            const id = block.recording_id;
+            const zeroCount = (id.match(/0/g) || []).length;
+            const idDisplay = highlightZeros(id, r.color);
+            overlay.innerHTML = `
+                <div style="background:${r.bg};border:3px solid ${r.color};padding:48px 64px;border-radius:24px;
+                    text-align:center;box-shadow:0 0 80px ${r.color}44, 0 0 40px ${r.color}22;pointer-events:auto;">
+                    <div style="font-size:56px;margin-bottom:8px;">⛏️</div>
+                    <div style="font-size:14px;text-transform:uppercase;letter-spacing:3px;color:${r.color};margin-bottom:4px;">${r.name}</div>
+                    <div style="font-size:32px;font-weight:bold;color:#fff;margin-bottom:4px;">BLOCK MINED!</div>
+                    <div style="font-size:14px;color:rgba(255,255,255,0.6);margin-bottom:16px;">Block #${block.index}</div>
+                    <div style="font-family:monospace;font-size:52px;color:#fff;margin:12px 0;text-shadow:0 0 20px ${r.color}66;">
+                        #${idDisplay}
+                    </div>
+                    <div style="margin-top:16px;font-size:16px;color:${r.color};font-weight:bold;">
+                        NFT #${block.index} — ${r.name}
+                    </div>
+                    <div style="margin-top:8px;font-size:12px;color:rgba(255,255,255,0.5);">${zeroCount} zero${zeroCount !== 1 ? 's' : ''} in ID</div>
+                </div>
+            `;
+        } else {
+            const id = recId || '??????';
+            const zeros = zerosFound || (id.match(/0/g) || []).length;
+            const needed = zerosNeeded || 1;
+            const idDisplay = highlightZeros(id, r.color);
+            overlay.innerHTML = `
+                <div style="background:${r.bg};border:2px solid ${r.color}88;padding:32px 48px;border-radius:16px;
+                    text-align:center;pointer-events:auto;">
+                    <div style="font-size:12px;text-transform:uppercase;letter-spacing:2px;color:${r.color};margin-bottom:4px;">${r.name}</div>
+                    <div style="font-family:monospace;font-size:36px;color:#e0e0e0;margin-bottom:8px;">
+                        #${idDisplay}
+                    </div>
+                    <div style="font-size:14px;color:#da3633;">
+                        Needed ${needed} zero${needed !== 1 ? 's' : ''} — found ${zeros}
+                    </div>
+                    <div style="margin-top:8px;font-size:12px;color:rgba(255,255,255,0.4);">
+                        ${stats ? stats.total_attempts + ' attempts so far' : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        const hideDelay = success ? 7000 : 3000;
+        setTimeout(() => { overlay.style.opacity = '0'; overlay.style.pointerEvents = 'none'; }, hideDelay);
+        setTimeout(() => { overlay.innerHTML = ''; }, hideDelay + 500);
     }
 
     // =========================================================================

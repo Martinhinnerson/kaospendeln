@@ -4,33 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaospendeln - Browse Recordings</title>
+    <link rel="stylesheet" href="/static/common.css">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            background: #1a1a2e;
-            color: #e0e0e0;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             padding: 20px;
-            min-height: 100vh;
         }
         h1 {
             font-size: 24px;
-            color: #58a6ff;
+            color: var(--color-blue);
             margin-bottom: 8px;
         }
-        .subtitle {
-            font-size: 14px;
-            color: rgba(255,255,255,0.4);
-            margin-bottom: 24px;
-        }
-        .back-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #58a6ff;
-            text-decoration: none;
-            font-size: 14px;
-        }
-        .back-link:hover { text-decoration: underline; }
 
         /* Recordings list */
         #recordings-list {
@@ -140,13 +123,6 @@
         }
         .btn-print:hover { background: #7b1fa2; }
 
-        .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-            color: rgba(255,255,255,0.4);
-            font-size: 16px;
-        }
-
         @media (max-width: 700px) {
             .detail-grid { grid-template-columns: 1fr; }
         }
@@ -172,35 +148,42 @@
     </style>
 </head>
 <body>
-    <a class="back-link" href="/">&larr; Tillbaka till live / Back to live</a>
-    <h1>Inspelningar / Recordings</h1>
-    <p class="subtitle">Alla inspelningar fr&aring;n denna session</p>
+    <nav class="nav">
+        <a href="/">&larr; Tillbaka</a>
+        <a href="/browse">Inspelningar</a>
+        <a href="/blockchain">Blockchain</a>
+        <a href="/wallet">Wallet</a>
+    </nav>
+    <h1>Inspelningar</h1>
+    <p class="subtitle">Alla inspelningar från denna session</p>
 
     <div id="search-bar">
-        <input type="text" id="search-input" placeholder="S&ouml;k ID / Search ID (e.g. a3f7c2)">
+        <input type="text" id="search-input" placeholder="Sök ID (t.ex. a3f7c2)">
     </div>
 
     <div id="recordings-list"></div>
-    <div id="empty-state" class="empty-state">Inga inspelningar &auml;nnu. G&ouml;r en inspelning p&aring; huvudsidan.<br>No recordings yet.</div>
+    <div id="empty-state" class="empty-state">Inga inspelningar ännu. Gör en inspelning på huvudsidan.</div>
 
     <div id="detail">
         <h2 id="detail-title">Recording #1</h2>
         <div class="detail-grid">
             <div class="detail-cell">
-                <span class="detail-cell-label">Uppspelning / Playback</span>
+                <span class="detail-cell-label">Uppspelning</span>
                 <canvas id="detail-playback"></canvas>
             </div>
             <div class="detail-cell" id="detail-postcard-cell">
-                <span class="detail-cell-label">Vykort / Postcard</span>
+                <span class="detail-cell-label">Vykort</span>
                 <canvas id="detail-postcard"></canvas>
             </div>
         </div>
         <div class="detail-meta" id="detail-meta"></div>
-        <button class="btn-export" id="btn-detail-export">&#x2B07; Export CSV</button>
-        <button class="btn-print" id="btn-detail-print">&#x1F5A8; Ladda ner vykort / Download postcard</button>
+        <button class="btn-export" id="btn-detail-export">&#x2B07; Exportera CSV</button>
+        <button class="btn-print" id="btn-detail-print">&#x1F5A8; Ladda ner vykort</button>
+        <button class="btn-print" id="btn-detail-cert" style="display:none;background:#f0b90b;color:#000;">⛏️ Ladda ner certifikat</button>
     </div>
 
     <script src="/static/draw.js"></script>
+    <script src="/static/recording.js"></script>
     <script>
     const listEl = document.getElementById('recordings-list');
     const detailEl = document.getElementById('detail');
@@ -215,7 +198,7 @@
 
     let recordings = [];
     let activeRec = null;
-    let playbackAnimId = null;
+    let cancelPlayback = null;
 
     // Preload logos for postcard rendering
     const logoFenomen = new Image();
@@ -223,113 +206,20 @@
     const logoSick = new Image();
     logoSick.src = '/static/img/sick-logo.svg';
 
-    // ---- Helpers ----
-    function normalizePoints(points) {
-        if (points.length === 0) return [];
-        const xs = points.map(p => p.x);
-        const ys = points.map(p => p.y);
-        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
-        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
-        const centered = points.map(p => ({ x: p.x - meanX, y: p.y - meanY, t: p.t }));
-        const maxAbs = Math.max(...centered.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))), 0.001);
-        return centered.map(p => ({ x: p.x / maxAbs, y: p.y / maxAbs, t: p.t }));
-    }
-
-    function sizeCanvas(canvas) {
-        const rect = canvas.parentElement.getBoundingClientRect();
-        canvas.width = rect.width * devicePixelRatio;
-        canvas.height = rect.height * devicePixelRatio;
-        const ctx = canvas.getContext('2d');
-        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    }
-
-    function toCoord(canvas, nx, ny) {
-        const w = canvas.width / devicePixelRatio;
-        const h = canvas.height / devicePixelRatio;
-        const size = Math.min(w, h) * 0.85;
-        return { cx: w/2 + nx * (size/2), cy: h/2 + ny * (size/2) };
-    }
-
-    // ---- Draw functions ----
-    function drawPostcard(canvas, pts) {
-        sizeCanvas(canvas);
-        const ctx = canvas.getContext('2d');
-        const w = canvas.width / devicePixelRatio;
-        const h = canvas.height / devicePixelRatio;
-        ctx.fillStyle = '#1a1a2e';
-        ctx.fillRect(0, 0, w, h);
-        if (pts.length < 2) return;
-        const size = Math.min(w, h) * 0.8;
-        const cx = w / 2;
-        const cy = h / 2 - 10;
-        const coordFn = (pt) => ({ cx: cx + pt.x * (size/2), cy: cy + pt.y * (size/2) });
-        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
-            const progress = i / (total - 1);
-            const hue = (1 - progress) * 240;
-            return { color: `hsla(${hue}, 80%, 58%, 0.85)`, width: 2 };
-        });
-        // Branding
-        ctx.fillStyle = 'rgba(255,255,255,0.3)';
-        ctx.font = '11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('KAOSPENDELN', w/2, h - 12);
-    }
-
-    function startPlaybackLoop(canvas, pts, duration) {
-        if (playbackAnimId) cancelAnimationFrame(playbackAnimId);
-        sizeCanvas(canvas);
-        const startTime = performance.now();
-
-        function frame() {
-            const ctx = canvas.getContext('2d');
-            const w = canvas.width / devicePixelRatio;
-            const h = canvas.height / devicePixelRatio;
-            ctx.clearRect(0, 0, w, h);
-
-            const elapsed = (performance.now() - startTime) / 1000;
-            const progress = (elapsed % duration) / duration;
-            const headIdx = Math.floor(progress * (pts.length - 1));
-
-            // Draw trail
-            const trail = 200;
-            const start = Math.max(0, headIdx - trail);
-            const segment = pts.slice(start, headIdx + 1);
-            if (segment.length >= 2) {
-                const coordFn = (pt) => toCoord(canvas, pt.x, pt.y);
-                drawSmoothTrail(ctx, segment, coordFn, (i, total) => {
-                    const gp = (start + i) / pts.length;
-                    const lp = i / total;
-                    return { color: progressColor(gp, 0.15 + lp * 0.7), width: 0.5 + lp * 2.5 };
-                });
-            }
-
-            // Head dot
-            if (headIdx < pts.length) {
-                const head = toCoord(canvas, pts[headIdx].x, pts[headIdx].y);
-                ctx.beginPath();
-                ctx.arc(head.cx, head.cy, 5, 0, Math.PI * 2);
-                ctx.fillStyle = progressColor(progress, 1);
-                ctx.shadowColor = progressColor(progress, 1);
-                ctx.shadowBlur = 8;
-                ctx.fill();
-                ctx.shadowBlur = 0;
-            }
-
-            // Progress bar
-            ctx.fillStyle = 'rgba(255,255,255,0.1)';
-            ctx.fillRect(8, h - 14, w - 16, 2);
-            ctx.fillStyle = progressColor(progress, 0.7);
-            ctx.fillRect(8, h - 14, (w - 16) * progress, 2);
-
-            playbackAnimId = requestAnimationFrame(frame);
-        }
-        frame();
-    }
-
     // ---- Load & display ----
+    let minedRecordingIds = new Set(); // Recording IDs that are mined blocks
+    let blocksByRecId = {}; // recording_id -> block info
+
     async function loadRecordings() {
-        const res = await fetch('/api/recordings');
-        recordings = await res.json();
+        const [recRes, chainRes] = await Promise.all([
+            fetch('/api/recordings'),
+            fetch('/api/blockchain')
+        ]);
+        recordings = await recRes.json();
+        const chain = await chainRes.json();
+        minedRecordingIds = new Set(chain.filter(b => b.index > 0).map(b => b.recording_id));
+        blocksByRecId = {};
+        chain.filter(b => b.index > 0).forEach(b => { blocksByRecId[b.recording_id] = b; });
         renderList();
     }
 
@@ -342,7 +232,7 @@
 
         if (filtered.length === 0) {
             emptyEl.style.display = 'block';
-            emptyEl.textContent = query ? 'Inget resultat / No results' : 'Inga inspelningar ännu. Gör en inspelning på huvudsidan.\nNo recordings yet.';
+            emptyEl.textContent = query ? 'Inget resultat' : 'Inga inspelningar ännu. Gör en inspelning på huvudsidan.';
             return;
         }
         emptyEl.style.display = 'none';
@@ -352,13 +242,18 @@
             card.className = 'rec-card';
             card.dataset.id = rec.id;
             const date = new Date(rec.timestamp * 1000);
+            const isMined = minedRecordingIds.has(rec.id);
+            const r = getRarity(rec.id);
+            const badge = isMined ? ' ' + rarityBadgeHtml(r, { mined: true }) : '';
             card.innerHTML = `
                 <div class="rec-card-header">
-                    <span class="rec-card-id">#${rec.id}</span>
+                    <span class="rec-card-id">#${rec.id}${badge}</span>
                     <span class="rec-card-time">${date.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit', second:'2-digit'})}</span>
                 </div>
                 <div class="rec-card-meta">${rec.duration}s &middot; ${rec.point_count} punkter</div>
             `;
+            card.style.background = r.bg;
+            card.style.borderColor = r.color + '44';
             card.addEventListener('click', () => showDetail(rec.id));
             listEl.appendChild(card);
         });
@@ -369,26 +264,49 @@
         document.querySelectorAll('.rec-card').forEach(c => c.classList.toggle('active', c.dataset.id === id));
 
         const res = await fetch(`/api/recordings/${id}`);
-        const rec = await res.json();
-        activeRec = rec;
+        const recData = await res.json();
+        activeRec = recData;
 
-        const pts = normalizePoints(rec.points);
-        const date = new Date(rec.timestamp * 1000);
+        const rec = Recording.fromDetail(recData);
+        const block = blocksByRecId[rec.id];
+        const r = rec.rarity;
 
-        detailTitle.textContent = `Recording #${rec.id}`;
+        detailTitle.textContent = `Inspelning #${rec.id}`;
+        const blockInfo = block ? `
+            <br><hr style="border-color:#30363d;margin:8px 0;">
+            <strong style="color:${r.color};">⛏️ Mined block #${block.index} — ${r.name}</strong><br>
+            <strong>Hash:</strong> <span style="font-family:monospace;font-size:11px;">${block.recording_hash}</span><br>
+            <strong>Previous:</strong> <span style="font-family:monospace;font-size:11px;">${block.previous_hash.slice(0,16)}...</span><br>
+            <strong>Miner:</strong> ${block.miner_address}<br>
+            <strong>Difficulty:</strong> ${block.difficulty} zero${block.difficulty > 1 ? 's' : ''} in ID
+        ` : '';
         detailMeta.innerHTML = `
             <strong>ID:</strong> ${rec.id}<br>
-            <strong>Tid / Time:</strong> ${date.toLocaleString('sv-SE')}<br>
-            <strong>Längd / Duration:</strong> ${rec.duration}s<br>
-            <strong>Datapunkter / Points:</strong> ${rec.points.length}
+            <strong>Rarity:</strong> <span style="color:${r.color};">${r.name}</span> (${(rec.id.match(/0/g)||[]).length} zeros)<br>
+            <strong>Time:</strong> ${rec.date.toLocaleString('sv-SE')}<br>
+            <strong>Duration:</strong> ${rec.duration}s<br>
+            <strong>Data points:</strong> ${rec.points.length}
+            ${blockInfo}
         `;
+
+        // Show/hide certificate button
+        const btnCert = document.getElementById('btn-detail-cert');
+        btnCert.style.display = block ? 'inline-block' : 'none';
+
+        // Apply rarity background to detail panel and cells
+        detailEl.style.background = r.bg;
+        detailEl.style.borderColor = r.color + '44';
+        document.querySelectorAll('.detail-cell').forEach(cell => {
+            cell.style.background = r.bg;
+        });
 
         detailEl.classList.add('visible');
 
         // Draw views
+        if (cancelPlayback) cancelPlayback();
         requestAnimationFrame(() => {
-            drawPostcard(canvasPostcard, pts);
-            startPlaybackLoop(canvasPlayback, pts, rec.duration);
+            drawPostcard(canvasPostcard, rec.normalizedPoints);
+            cancelPlayback = rec.startAnimation(canvasPlayback);
         });
     }
 
@@ -406,89 +324,28 @@
 
     btnPrint.addEventListener('click', () => {
         if (!activeRec) return;
-        const pts = normalizePoints(activeRec.points);
+        downloadPrintPostcard(activeRec, { logoFenomen, logoSick });
+    });
 
-        // Create a high-res print canvas (A6 postcard at 300dpi ≈ 1240×1748px)
-        const pw = 1240;
-        const ph = 1748;
-        const printCanvas = document.createElement('canvas');
-        printCanvas.width = pw;
-        printCanvas.height = ph;
-        const ctx = printCanvas.getContext('2d');
+    // ---- Blockchain Certificate ----
+    document.getElementById('btn-detail-cert').addEventListener('click', () => {
+        if (!activeRec) return;
+        const block = blocksByRecId[activeRec.id];
+        if (!block) return;
 
-        // Background
-        ctx.fillStyle = '#1a1a2e';
-        ctx.fillRect(0, 0, pw, ph);
-
-        // Border
-        ctx.strokeStyle = 'rgba(88, 166, 255, 0.3)';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(40, 40, pw - 80, ph - 80);
-
-        // Draw trail centered in upper portion
-        const artSize = Math.min(pw, ph) * 0.6;
-        const cx = pw / 2;
-        const cy = ph * 0.4;
-
-        const coordFn = (pt) => ({ cx: cx + pt.x * (artSize / 2), cy: cy + pt.y * (artSize / 2) });
-        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
-            const progress = i / (total - 1);
-            const hue = (1 - progress) * 240;
-            return { color: `hsla(${hue}, 80%, 58%, 0.9)`, width: 3 };
-        });
-
-        // Title text
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
-        ctx.font = 'bold 48px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('KAOSPENDELN', pw / 2, ph * 0.73);
-
-        // Unique ID — large on its own line
-        ctx.fillStyle = 'rgba(88,166,255,0.85)';
-        ctx.font = 'bold 80px monospace';
-        ctx.fillText(`#${activeRec.id}`, pw / 2, ph * 0.73 + 90);
-
-        // Date
-        const date = new Date(activeRec.timestamp * 1000);
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-        ctx.font = '28px sans-serif';
-        ctx.fillText(date.toLocaleString('sv-SE'), pw / 2, ph * 0.73 + 135);
-
-        // Subtitle
-        ctx.fillStyle = 'rgba(255,255,255,0.3)';
-        ctx.font = '24px sans-serif';
-        ctx.fillText('Ditt unika m\u00f6nster \u2014 Your unique pattern', pw / 2, ph * 0.88);
-
-        // Logos at bottom
-        const logoY = ph * 0.91;
-        const logoH = 50;
-        if (logoFenomen.complete && logoFenomen.naturalWidth) {
-            const aspect = logoFenomen.naturalWidth / logoFenomen.naturalHeight;
-            const lw = logoH * aspect;
-            ctx.drawImage(logoFenomen, pw / 2 - lw - 20, logoY, lw, logoH);
-        }
-        if (logoSick.complete && logoSick.naturalWidth) {
-            const aspect = logoSick.naturalWidth / logoSick.naturalHeight;
-            const lw = logoH * aspect;
-            ctx.drawImage(logoSick, pw / 2 + 20, logoY, lw, logoH);
-        }
-
-        // Download as PNG
-        printCanvas.toBlob(blob => {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `kaospendeln_postcard_${activeRec.id}.png`;
-            a.click();
-            URL.revokeObjectURL(url);
-        }, 'image/png');
+        downloadCertificate(activeRec, block, { logoFenomen, logoSick });
     });
 
     // ---- Search ----
     searchInput.addEventListener('input', () => renderList());
 
     // ---- Auto-refresh ----
-    loadRecordings();
+    loadRecordings().then(() => {
+        // Open recording from ?id= query param (e.g. from blockchain view)
+        const params = new URLSearchParams(window.location.search);
+        const openId = params.get('id');
+        if (openId) showDetail(openId);
+    });
     setInterval(loadRecordings, 5000);
     </script>
 </body>

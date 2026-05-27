@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
+    "cairosvg>=2.9.0",
+    "cryptography>=41.0",
     "fastapi>=0.136.3",
+    "pillow>=10.0",
     "pyserial>=3.5",
     "uvicorn[standard]>=0.48.0",
     "websockets>=16.0",

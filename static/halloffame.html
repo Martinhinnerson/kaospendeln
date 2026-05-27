@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaospendeln - Hall of Fame</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        body { padding: 20px; }
+        h1 { text-align: center; margin-bottom: 8px; }
+        .subtitle { text-align: center; margin-bottom: 32px; }
+
+        #nft-grid, .nft-grid-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .nft-card {
+            border-radius: 12px;
+            padding: 16px;
+            border: 2px solid;
+            position: relative;
+        }
+        .nft-card:hover {
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        }
+
+        .nft-rank {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            font-size: 20px;
+            font-weight: 800;
+            opacity: 0.6;
+        }
+
+        .nft-rarity-badge {
+            text-align: center;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+            padding: 4px 10px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+
+        .nft-header {
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        .nft-image-wrap {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 8px;
+            overflow: hidden;
+            background: var(--bg-dark);
+            margin-bottom: 12px;
+        }
+        .nft-image-wrap canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .nft-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .nft-id {
+            font-family: var(--font-mono);
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .nft-zeros {
+            font-size: 11px;
+            opacity: 0.7;
+        }
+
+        .trophy { font-size: 36px; margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <a href="/">&larr; Tillbaka</a>
+        <a href="/browse">Inspelningar</a>
+        <a href="/blockchain">Blockchain</a>
+        <a href="/wallet">Wallet</a>
+        <a href="/halloffame">Hall of Fame</a>
+    </nav>
+    <div class="trophy" style="text-align:center;">🏆</div>
+    <h1>Hall of Fame</h1>
+
+    <h2 style="text-align:center;color:var(--color-blue);margin-top:24px;">📅 Dagens bästa</h2>
+    <p class="subtitle">Sällsyntaste NFT:er utvunna idag</p>
+    <div id="today-grid" class="nft-grid-section"></div>
+    <div id="today-empty" class="empty-state" style="display:none;">Inga NFT:er utvunna idag ännu.</div>
+
+    <h2 style="text-align:center;color:var(--color-gold);margin-top:48px;">🏆 Topp 20 genom tiderna</h2>
+    <p class="subtitle">Sällsyntaste NFT:er någonsin utvunna från Kaospendeln</p>
+    <div id="nft-grid"></div>
+    <div id="empty" class="empty-state" style="display:none;">Inga NFT:er utvunna ännu. Börja spela in!</div>
+
+    <script src="/static/draw.js"></script>
+    <script src="/static/recording.js"></script>
+    <script>
+        function isToday(timestamp) {
+            const d = new Date(timestamp * 1000);
+            const now = new Date();
+            return d.getFullYear() === now.getFullYear()
+                && d.getMonth() === now.getMonth()
+                && d.getDate() === now.getDate();
+        }
+
+        async function renderNftCards(nfts, gridEl, emptyEl, maxCount) {
+            if (!nfts.length) {
+                emptyEl.style.display = 'block';
+                return;
+            }
+            emptyEl.style.display = 'none';
+            const top = nfts.slice(0, maxCount);
+
+            for (const [i, nft] of top.entries()) {
+                const rec = Recording.fromNft(nft);
+                await rec.loadPoints();
+
+                const card = document.createElement('div');
+                card.className = 'nft-card';
+                card.style.borderColor = nft.rarity.color;
+                card.style.background = nft.rarity.bg;
+
+                const date = new Date(nft.timestamp * 1000);
+                const dateStr = date.toLocaleDateString('sv-SE') + ' ' + date.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
+
+                card.innerHTML = `
+                    <div class="nft-rank">#${i + 1}</div>
+                    <div class="nft-header">
+                        <span class="nft-rarity-badge" style="color:${nft.rarity.color}; background:${nft.rarity.bg}; border:1px solid ${nft.rarity.color};">
+                            ${nft.rarity.name}
+                        </span>
+                    </div>
+                    <div class="nft-image-wrap"><canvas></canvas></div>
+                    <div class="nft-meta">
+                        <span class="nft-id" style="color:${nft.rarity.color};">${nft.recording_id}</span>
+                        <span class="nft-zeros">${nft.rarity.zeros} zero${nft.rarity.zeros !== 1 ? 's' : ''}</span>
+                    </div>
+                    <div class="nft-meta" style="margin-top:6px;">
+                        <span>Block #${nft.block_index}</span>
+                        <span>${dateStr}</span>
+                    </div>
+                `;
+                gridEl.appendChild(card);
+
+                requestAnimationFrame(() => {
+                    const canvas = card.querySelector('canvas');
+                    if (canvas && rec.normalizedPoints && rec.normalizedPoints.length >= 2) {
+                        rec.drawTrailMap(canvas);
+                    }
+                });
+            }
+        }
+
+        async function loadHallOfFame() {
+            const res = await fetch('/api/blockchain/nfts');
+            const nfts = await res.json();
+
+            if (!nfts.length) {
+                document.getElementById('empty').style.display = 'block';
+                document.getElementById('today-empty').style.display = 'block';
+                return;
+            }
+
+            // Sort by rarity: most zeros first, then by block_index (earlier = more impressive)
+            nfts.sort((a, b) => {
+                if (b.rarity.zeros !== a.rarity.zeros) return b.rarity.zeros - a.rarity.zeros;
+                return a.block_index - b.block_index;
+            });
+
+            // Today's best
+            const todayNfts = nfts.filter(n => isToday(n.timestamp));
+            await renderNftCards(
+                todayNfts,
+                document.getElementById('today-grid'),
+                document.getElementById('today-empty'),
+                10
+            );
+
+            // All-time top 20
+            await renderNftCards(
+                nfts,
+                document.getElementById('nft-grid'),
+                document.getElementById('empty'),
+                20
+            );
+        }
+
+        loadHallOfFame();
+    </script>
+</body>
+</html>

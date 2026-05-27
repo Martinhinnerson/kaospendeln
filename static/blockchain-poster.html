@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <title>Kaospendeln – Blockchain Poster</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
+    <style>
+        @page {
+            size: A3 portrait;
+            margin: 0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 297mm;
+            height: 420mm;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            padding: 8mm 12mm;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .icon {
+            font-family: 'Noto Color Emoji', sans-serif;
+        }
+
+        /* Header */
+        .poster-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4mm;
+            padding-bottom: 3mm;
+            border-bottom: 2px solid #0f3460;
+        }
+        .poster-header h1 {
+            font-size: 30pt;
+            font-weight: 700;
+            color: #58a6ff;
+            letter-spacing: -0.5px;
+        }
+        .poster-header .subtitle {
+            font-size: 12pt;
+            color: rgba(255,255,255,0.6);
+            margin-top: 1mm;
+        }
+        .logos {
+            display: flex;
+            align-items: center;
+            gap: 16mm;
+        }
+        .logos img {
+            height: 20mm;
+            object-fit: contain;
+        }
+
+        /* Main content grid */
+        .content {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto auto auto auto;
+            gap: 3mm;
+            overflow: hidden;
+        }
+
+        /* Section cards */
+        .card {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 3mm;
+            padding: 4mm;
+        }
+        .card h2 {
+            font-size: 11.5pt;
+            font-weight: 600;
+            color: #58a6ff;
+            margin-bottom: 1.5mm;
+            display: flex;
+            align-items: center;
+            gap: 2mm;
+        }
+        .card h2 .icon {
+            font-size: 12pt;
+        }
+        .card p, .card li {
+            font-size: 9.5pt;
+            line-height: 1.35;
+            color: #ccc;
+        }
+        .card ul {
+            padding-left: 4mm;
+        }
+        .card li {
+            margin-bottom: 1mm;
+        }
+
+        /* Full-width cards */
+        .card.full {
+            grid-column: 1 / -1;
+        }
+
+        /* Intro section */
+        .intro {
+            grid-column: 1 / -1;
+        }
+        .intro p {
+            font-size: 10pt;
+            line-height: 1.4;
+            color: #e0e0e0;
+        }
+
+        /* Diagram area */
+        .diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        .diagram .chain-visual {
+            display: flex;
+            align-items: center;
+            gap: 2mm;
+            margin: 2mm 0;
+        }
+        .diagram .block-box {
+            background: #0f3460;
+            border: 1.5px solid #58a6ff;
+            border-radius: 2mm;
+            padding: 2mm 3mm;
+            text-align: center;
+            font-size: 7.5pt;
+            color: #58a6ff;
+            min-width: 18mm;
+        }
+        .diagram .block-box .hash {
+            font-family: monospace;
+            font-size: 7pt;
+            color: #ffeb3b;
+            margin-top: 1mm;
+        }
+        .diagram .arrow {
+            color: #58a6ff;
+            font-size: 14pt;
+            font-weight: bold;
+        }
+        .diagram .caption {
+            font-size: 8.5pt;
+            color: rgba(255,255,255,0.5);
+            margin-top: 2mm;
+            text-align: center;
+        }
+
+        /* Highlight box */
+        .highlight {
+            background: linear-gradient(135deg, #0f3460 0%, #1a1a2e 100%);
+            border: 2px solid #58a6ff;
+        }
+        .highlight h2 {
+            color: #ffeb3b;
+        }
+        .highlight p {
+            font-size: 9.5pt;
+            color: #e0e0e0;
+        }
+
+        /* Comparison table */
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8.5pt;
+            margin-top: 1.5mm;
+        }
+        .comparison-table th {
+            text-align: left;
+            color: #58a6ff;
+            padding: 1mm 2mm;
+            border-bottom: 1px solid #0f3460;
+            font-weight: 600;
+        }
+        .comparison-table td {
+            padding: 1mm 2mm;
+            color: #ccc;
+            border-bottom: 1px solid rgba(15,52,96,0.5);
+            vertical-align: top;
+        }
+        .comparison-table tr td:first-child {
+            color: #8b949e;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        /* Footer */
+        .poster-footer {
+            margin-top: 3mm;
+            padding-top: 2mm;
+            border-top: 1px solid #0f3460;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 8pt;
+            color: rgba(255,255,255,0.4);
+        }
+
+        /* Number callouts */
+        .step-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 4.5mm;
+            height: 4.5mm;
+            border-radius: 50%;
+            background: #58a6ff;
+            color: #1a1a2e;
+            font-weight: 700;
+            font-size: 7pt;
+            margin-right: 1.5mm;
+            flex-shrink: 0;
+        }
+        .steps li {
+            display: flex;
+            align-items: flex-start;
+            list-style: none;
+            margin-bottom: 1mm;
+        }
+        .steps li span {
+            padding-top: 0.5mm;
+        }
+
+        /* Rarity badge */
+        .rarity-row {
+            display: flex;
+            gap: 2mm;
+            flex-wrap: wrap;
+            margin-top: 2mm;
+        }
+        .rarity-badge {
+            padding: 1mm 2.5mm;
+            border-radius: 2mm;
+            font-size: 8pt;
+            font-weight: 600;
+        }
+
+        /* NFT example card */
+        .nft-example {
+            display: flex;
+            gap: 4mm;
+            align-items: flex-start;
+            margin-top: 2mm;
+        }
+        .nft-example img {
+            width: 32mm;
+            height: 32mm;
+            border-radius: 3mm;
+            border: 1.5px solid #58a6ff;
+            flex-shrink: 0;
+        }
+        .nft-example .nft-desc {
+            font-size: 9pt;
+            line-height: 1.3;
+            color: #ccc;
+        }
+        .nft-example .nft-desc .nft-id {
+            font-family: monospace;
+            font-size: 9.5pt;
+            color: #58a6ff;
+            font-weight: 700;
+        }
+
+        @media print {
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="poster-header">
+        <div>
+            <h1>Kaospendeln &amp; Blockchain</h1>
+            <div class="subtitle">Fysiskt arbete som Proof-of-Work — en pedagogisk blockkedja</div>
+        </div>
+        <div class="logos">
+            <img src="img/fenomen-logo.png" alt="Fenomen Magasinet">
+            <img src="img/sick-logo.svg" alt="SICK">
+        </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+        <!-- Intro -->
+        <div class="card intro">
+            <h2><span class="icon">🔗</span> Vad är en blockkedja (blockchain)?</h2>
+            <p>
+                En blockkedja är en digital lista med transaktioner — som en kassabok — där varje sida (block) 
+                är kopplad till föregående via en <strong style="color:#58a6ff">kryptografisk hash</strong>. 
+                Detta gör det omöjligt att ändra gamla poster utan att bryta hela kedjan. 
+                Ingen central myndighet behövs — alla kan verifiera att informationen är korrekt.
+                Blockkedjor används i kryptovalutor som Bitcoin, men också för digital konst (NFT), 
+                spårbarhet i logistik, och mycket mer.
+            </p>
+        </div>
+
+        <!-- How mining works here -->
+        <div class="card">
+            <h2><span class="icon">⛏️</span> Mining i Kaospendeln</h2>
+            <ul class="steps">
+                <li><span class="step-num">1</span><span>Du knuffar igång pendeln — den rör sig kaotiskt</span></li>
+                <li><span class="step-num">2</span><span>Kameran spelar in 10 sekunders rörelsedata (X/Y-koordinater)</span></li>
+                <li><span class="step-num">3</span><span>Datan hashas med SHA-256 och ger ett 6-teckens ID</span></li>
+                <li><span class="step-num">4</span><span>Om ID:t innehåller tillräckligt med nollor — du har "mineat" ett block!</span></li>
+                <li><span class="step-num">5</span><span>Blocket länkas till föregående block och sparas i kedjan</span></li>
+                <li><span class="step-num">6</span><span>Du belönas med en unik NFT-bild av din pendelrörelse</span></li>
+            </ul>
+        </div>
+
+        <!-- Chain diagram -->
+        <div class="card diagram">
+            <h2><span class="icon">⛓️</span> Kedjan växer</h2>
+            <div class="chain-visual">
+                <div class="block-box">
+                    Genesis<br>Block #0
+                    <div class="hash">000000</div>
+                </div>
+                <div class="arrow">→</div>
+                <div class="block-box">
+                    Block #1
+                    <div class="hash">a0f3c2</div>
+                </div>
+                <div class="arrow">→</div>
+                <div class="block-box">
+                    Block #2
+                    <div class="hash">08b0e1</div>
+                </div>
+                <div class="arrow">→</div>
+                <div class="block-box">
+                    Block #3
+                    <div class="hash">c00d4a</div>
+                </div>
+            </div>
+            <div class="caption">
+                Varje block refererar till föregående blocks hash — ändra ett block och hela kedjan bryts.
+            </div>
+        </div>
+
+        <!-- Proof of Work explained -->
+        <div class="card">
+            <h2><span class="icon">💪</span> Proof-of-Work</h2>
+            <p>
+                I Bitcoin löser datorer matematiska pussel tills de hittar en hash som börjar med 
+                tillräckligt många nollor. Här är <strong style="color:#58a6ff">ditt fysiska arbete</strong> 
+                — att knuffa pendeln — det som producerar hashen.
+            </p>
+            <p style="margin-top: 2mm;">
+                Pendelns kaotiska rörelse gör hashen helt oförutsägbar — precis som i riktig mining. 
+                Du kan inte "fuska" dig till rätt hash. Med svårighetsgrad 1 lyckas ungefär 
+                1 av 3 försök. Med svårighetsgrad 2 behövs ~7 försök i snitt.
+            </p>
+        </div>
+
+        <!-- NFTs from the Pendulum -->
+        <div class="card">
+            <h2><span class="icon">🎨</span> NFT — Din unika pendelkonst</h2>
+            <p>
+                Varje mineat block genererar en <strong style="color:#58a6ff">NFT</strong> (Non-Fungible Token) — 
+                en unik digital bild som visualiserar exakt din pendelrörelse. Ingen annan kan någonsin 
+                skapa samma bild, eftersom den uppstår direkt ur den kaotiska rörelsen.
+            </p>
+            <div class="nft-example">
+                <img src="img/nft-example.svg" alt="Exempel NFT — pendelspår">
+                <div class="nft-desc">
+                    <strong style="color:#58a6ff">Så här ser en NFT ut:</strong><br>
+                    Pendelns bana ritas med en färggradient från 
+                    <span style="color:hsl(240,85%,60%)">blått</span> (start) till 
+                    <span style="color:hsl(0,85%,60%)">rött</span> (slut). 
+                    Varje NFT får ett ID baserat på sin hash:<br>
+                    <span class="nft-id">08b0e1</span> → 2 nollor = <span style="color:#58a6ff">Rare</span>
+                </div>
+            </div>
+            <p style="margin-top: 2mm;">
+                Ju fler nollor i hash-ID:t, desto sällsyntare och mer värdefullt! 
+                Sällsyntheten bestäms av sannolikheten — precis som att hitta en diamant.
+            </p>
+            <div class="rarity-row">
+                <span class="rarity-badge" style="background:#161b22;color:#8b949e;border:1px solid #8b949e">Common (0)</span>
+                <span class="rarity-badge" style="background:#0d2818;color:#3fb950;border:1px solid #3fb950">Uncommon (1)</span>
+                <span class="rarity-badge" style="background:#0c2d6b;color:#58a6ff;border:1px solid #58a6ff">Rare (2)</span>
+                <span class="rarity-badge" style="background:#2d1b69;color:#a371f7;border:1px solid #a371f7">Epic (3)</span>
+                <span class="rarity-badge" style="background:#3d2e00;color:#f0b90b;border:1px solid #f0b90b">Legendary (4)</span>
+                <span class="rarity-badge" style="background:#4a0e0e;color:#ff6b6b;border:1px solid #ff6b6b">Mythic (5)</span>
+            </div>
+        </div>
+
+        <!-- Comparison table -->
+        <div class="card full">
+            <h2><span class="icon">⚖️</span> Jämförelse: Kaospendeln vs Bitcoin</h2>
+            <table class="comparison-table">
+                <tr>
+                    <th></th>
+                    <th>Kaospendeln</th>
+                    <th>Bitcoin</th>
+                </tr>
+                <tr>
+                    <td>Proof-of-Work</td>
+                    <td>Fysiskt — du knuffar en pendel</td>
+                    <td>Datorberäkning — miljarder hashar/sek</td>
+                </tr>
+                <tr>
+                    <td>Hash-algoritm</td>
+                    <td>SHA-256 (6-teckens ID)</td>
+                    <td>Dubbel SHA-256 (64 tecken)</td>
+                </tr>
+                <tr>
+                    <td>Svårighet</td>
+                    <td>1–5 nollor i 6-teckens ID (~3–100 försök)</td>
+                    <td>~19 inledande nollor (trillioner försök)</td>
+                </tr>
+                <tr>
+                    <td>Blocktid</td>
+                    <td>~30 sek – minuter (beror på besökare)</td>
+                    <td>~10 minuter i genomsnitt</td>
+                </tr>
+                <tr>
+                    <td>Nätverk</td>
+                    <td>En enda nod (lokal server)</td>
+                    <td>~15 000 noder världen över</td>
+                </tr>
+                <tr>
+                    <td>Belöning</td>
+                    <td>Unik NFT-bild av din pendelrörelse</td>
+                    <td>3.125 BTC (~300 000 kr) per block</td>
+                </tr>
+                <tr>
+                    <td>Plånbok</td>
+                    <td>Ed25519, 8-teckens adress</td>
+                    <td>ECDSA secp256k1, 34-teckens adress</td>
+                </tr>
+                <tr>
+                    <td>Kedjevalidering</td>
+                    <td>Kontrollerar hash-länkning &amp; svårighet</td>
+                    <td>Full validering av alla transaktioner</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Key concepts -->
+        <div class="card">
+            <h2><span class="icon">🔑</span> Nyckelbegrepp</h2>
+            <ul>
+                <li><strong style="color:#58a6ff">Hash</strong> — ett digitalt "fingeravtryck" av data, alltid lika långt oavsett input</li>
+                <li><strong style="color:#58a6ff">Block</strong> — en post i kedjan med data, tidsstämpel och koppling till föregående</li>
+                <li><strong style="color:#58a6ff">Mining</strong> — att utföra arbete tills en giltig hash hittas</li>
+                <li><strong style="color:#58a6ff">Svårighetsgrad</strong> — bestämmer hur sällsynt en giltig hash är</li>
+                <li><strong style="color:#58a6ff">NFT</strong> — Non-Fungible Token, en unik digital tillgång på blockkedjan</li>
+                <li><strong style="color:#58a6ff">Nod</strong> — en dator som lagrar och validerar blockkedjan</li>
+            </ul>
+        </div>
+
+        <!-- Why blockchain matters -->
+        <div class="card highlight">
+            <h2><span class="icon">🌍</span> Varför spelar blockkedjor roll?</h2>
+            <p>
+                Blockkedjor löser ett fundamentalt problem: <em>hur kan man lita på digital information 
+                utan en central myndighet?</em> Genom att kombinera kryptografi, konsensusmekanismer 
+                och decentralisering skapas system där ingen enskild aktör kan fuska — 
+                alla kan verifiera sanningen själva. Kaospendeln visar dessa principer på ett 
+                hands-on sätt: din fysiska ansträngning, hashad och länkad, blir oföränderlig historia.
+            </p>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="poster-footer">
+        <span>Fenomenmagasinet × SICK</span>
+        <span>Kaospendeln — Blockchain &amp; Proof-of-Work</span>
+    </div>
+</body>
+</html>

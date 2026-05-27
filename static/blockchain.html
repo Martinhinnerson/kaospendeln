@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaospendeln - Blockchain Explorer</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        body {
+            background: var(--bg-dark);
+            padding: 20px;
+        }
+
+        /* Stats panel */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 32px;
+        }
+        .stat-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #f0b90b;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            margin-top: 4px;
+            text-transform: uppercase;
+        }
+
+        /* Chain visualization */
+        .chain {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            margin-bottom: 40px;
+        }
+        .block-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 16px;
+            position: relative;
+            transition: border-color 0.2s;
+        }
+        .block-card:hover { border-color: #f0b90b; }
+        .block-card.genesis { border-color: #238636; }
+        .block-connector {
+            width: 2px;
+            height: 24px;
+            background: #30363d;
+            margin: 0 auto;
+        }
+        .block-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .block-index {
+            font-size: 20px;
+            font-weight: bold;
+            color: #f0b90b;
+        }
+        .block-time {
+            font-size: 12px;
+            color: rgba(255,255,255,0.4);
+        }
+        .block-hashes {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 8px;
+        }
+        .block-hashes .label { color: rgba(255,255,255,0.3); }
+        .hash-highlight {
+            color: #f0b90b;
+            font-weight: bold;
+        }
+        .block-body {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .nft-thumb {
+            width: 80px;
+            height: 80px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            object-fit: cover;
+            background: #1a1a2e;
+        }
+        .block-meta { flex: 1; }
+        .block-meta .miner {
+            font-size: 13px;
+            color: #58a6ff;
+        }
+        .block-meta .recording-id {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .badge {
+            display: inline-block;
+            background: #f0b90b;
+            color: #000;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 8px;
+        }
+        .badge.genesis-badge { background: #238636; color: #fff; }
+
+        /* Difficulty control */
+        .controls {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .controls label {
+            font-size: 13px;
+            color: rgba(255,255,255,0.6);
+        }
+        .controls input[type="range"] {
+            width: 120px;
+        }
+        .controls .diff-value {
+            font-family: 'JetBrains Mono', monospace;
+            color: #f0b90b;
+            font-weight: bold;
+        }
+        .controls button {
+            background: #f0b90b;
+            color: #000;
+            border: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .controls button:hover { opacity: 0.9; }
+
+        /* Live notification */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #238636;
+            color: #fff;
+            padding: 16px 24px;
+            border-radius: 12px;
+            font-weight: bold;
+            box-shadow: 0 4px 24px rgba(35, 134, 54, 0.4);
+            transform: translateX(120%);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+        .notification.show { transform: translateX(0); }
+
+        /* Validation */
+        .valid { color: #238636; }
+        .invalid { color: #da3633; }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <a href="/">← Tillbaka</a>
+        <a href="/browse">Inspelningar</a>
+        <a href="/blockchain">Blockchain</a>
+        <a href="/wallet">Wallet</a>
+    </nav>
+
+    <h1>⛓️ Kaospendeln Blockchain</h1>
+    <p class="subtitle">Proof-of-Work through chaos — each block is mined by physically swinging the pendulum</p>
+
+    <div class="stats" id="stats">
+        <div class="stat-card"><div class="stat-value" id="stat-blocks">-</div><div class="stat-label">Blocks Mined</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-attempts">-</div><div class="stat-label">Total Attempts</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-difficulty">-</div><div class="stat-label">Difficulty</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-rate">-</div><div class="stat-label">Hit Rate</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-valid">-</div><div class="stat-label">Chain Valid</div></div>
+        <div class="stat-card"><div class="stat-value" id="stat-expected">-</div><div class="stat-label">Expected Attempts/Block</div></div>
+    </div>
+
+    <div class="controls">
+        <label>Difficulty:</label>
+        <input type="range" id="difficulty-slider" min="0" max="4" value="1">
+        <span class="diff-value" id="diff-display">1</span>
+        <button id="btn-set-difficulty">Set</button>
+        <button id="btn-reset-chain" style="background:#da3633;color:#fff;margin-left:12px;">Reset Chain</button>
+        <span style="margin-left: auto; font-size: 12px; color: rgba(255,255,255,0.3);">
+            0=always &nbsp; 1=easy (~1/3) &nbsp; 2=medium (~1/22) &nbsp; 3=hard (~1/249) &nbsp; 4=extreme (~1/4971)
+        </span>
+    </div>
+
+    <details style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin-bottom:24px;">
+        <summary style="cursor:pointer;font-size:14px;color:#58a6ff;font-weight:bold;">Rarity Guide — Probability Table</summary>
+        <p style="font-size:12px;color:rgba(255,255,255,0.5);margin:8px 0 12px;">Rarity is determined by the number of zeros in the 6-character hex ID.</p>
+        <table style="width:100%;font-size:13px;border-collapse:collapse;">
+            <tr style="text-align:left;color:rgba(255,255,255,0.4);font-size:11px;text-transform:uppercase;">
+                <th style="padding:4px 8px;">Tier</th>
+                <th style="padding:4px 8px;">Zeros</th>
+                <th style="padding:4px 8px;">Chance</th>
+                <th style="padding:4px 8px;">Odds</th>
+            </tr>
+            <tr style="color:#8b949e;"><td style="padding:4px 8px;">⬜ Common</td><td style="padding:4px 8px;">0</td><td style="padding:4px 8px;">67.9%</td><td style="padding:4px 8px;">~2 of 3</td></tr>
+            <tr style="color:#3fb950;"><td style="padding:4px 8px;">🟩 Uncommon</td><td style="padding:4px 8px;">1</td><td style="padding:4px 8px;">27.2%</td><td style="padding:4px 8px;">~1 of 4</td></tr>
+            <tr style="color:#58a6ff;"><td style="padding:4px 8px;">🟦 Rare</td><td style="padding:4px 8px;">2</td><td style="padding:4px 8px;">4.5%</td><td style="padding:4px 8px;">~1 of 22</td></tr>
+            <tr style="color:#a371f7;"><td style="padding:4px 8px;">🟪 Epic</td><td style="padding:4px 8px;">3</td><td style="padding:4px 8px;">0.4%</td><td style="padding:4px 8px;">~1 of 249</td></tr>
+            <tr style="color:#f0b90b;"><td style="padding:4px 8px;">🌟 Legendary</td><td style="padding:4px 8px;">4</td><td style="padding:4px 8px;">0.02%</td><td style="padding:4px 8px;">~1 of 4,971</td></tr>
+            <tr style="color:#ff6b6b;"><td style="padding:4px 8px;">💎 Mythic</td><td style="padding:4px 8px;">5–6</td><td style="padding:4px 8px;">0.001%</td><td style="padding:4px 8px;">~1 of 184,365</td></tr>
+        </table>
+        <p style="font-size:11px;color:rgba(255,255,255,0.3);margin-top:12px;">Based on binomial distribution: 6 hex characters, each has a 1/16 chance of being zero.</p>
+    </details>
+
+    <h2>Blockchain</h2>
+    <div class="chain" id="chain"></div>
+
+    <div class="notification" id="notification">⛏️ New block mined!</div>
+
+    <script src="/static/draw.js"></script>
+    <script>
+        const chainEl = document.getElementById('chain');
+        const notification = document.getElementById('notification');
+        const diffSlider = document.getElementById('difficulty-slider');
+        const diffDisplay = document.getElementById('diff-display');
+        const btnSetDiff = document.getElementById('btn-set-difficulty');
+
+        // Load initial data
+        async function loadBlockchain() {
+            const [chainRes, statsRes] = await Promise.all([
+                fetch('/api/blockchain'),
+                fetch('/api/blockchain/stats')
+            ]);
+            const chain = await chainRes.json();
+            const stats = await statsRes.json();
+            renderStats(stats);
+            renderChain(chain);
+            diffSlider.value = stats.difficulty;
+            updateDiffDisplay(stats.difficulty);
+        }
+
+        function renderStats(stats) {
+            document.getElementById('stat-blocks').textContent = stats.block_count;
+            document.getElementById('stat-attempts').textContent = stats.total_attempts;
+            document.getElementById('stat-difficulty').textContent = stats.difficulty;
+            document.getElementById('stat-rate').textContent = stats.success_rate_percent + '%';
+            document.getElementById('stat-valid').innerHTML = stats.chain_valid
+                ? '<span class="valid">✓ Valid</span>'
+                : '<span class="invalid">✗ Invalid</span>';
+            document.getElementById('stat-expected').textContent = stats.expected_attempts_per_block;
+        }
+
+        function renderChain(chain) {
+            chainEl.innerHTML = '';
+            // Show newest first
+            const reversed = [...chain].reverse();
+            reversed.forEach((block, idx) => {
+                if (idx > 0) {
+                    const connector = document.createElement('div');
+                    connector.className = 'block-connector';
+                    chainEl.appendChild(connector);
+                }
+                chainEl.appendChild(createBlockCard(block));
+            });
+        }
+
+        function createBlockCard(block) {
+            const card = document.createElement('div');
+            card.className = 'block-card' + (block.index === 0 ? ' genesis' : '');
+
+            const isGenesis = block.index === 0;
+            const id = block.recording_id;
+            const r = block.rarity || {name: 'Common', color: '#8b949e', bg: '#161b22'};
+            // Highlight zeros in the 6-char ID
+            const zeroCount = (id.match(/0/g) || []).length;
+            const idDisplay = highlightZeros(id, r.color);
+
+            const time = isGenesis ? 'Genesis' : new Date(block.timestamp * 1000).toLocaleString();
+            const badge = isGenesis
+                ? '<span class="badge genesis-badge">GENESIS</span>'
+                : rarityBadgeHtml(r);
+
+            const nftImg = block.index > 0
+                ? `<img class="nft-thumb" src="/nfts/block/${block.index}/trail.png" alt="NFT">`
+                : `<div class="nft-thumb" style="display:flex;align-items:center;justify-content:center;font-size:24px;">⛓️</div>`;
+
+            card.style.background = r.bg;
+            card.style.borderColor = r.color + '66';
+
+            card.innerHTML = `
+                <div class="block-header">
+                    <span class="block-index">Block #${block.index} ${badge}</span>
+                    <span class="block-time">${time}</span>
+                </div>
+                <div class="block-hashes">
+                    <span class="label">ID:</span> <span style="font-size:16px;font-weight:bold;">#${idDisplay}</span><br>
+                    <span class="label">Full hash:</span> ${block.recording_hash.slice(0, 16)}...
+                </div>
+                <div class="block-body">
+                    ${nftImg}
+                    <div class="block-meta">
+                        <div class="miner">⛏️ ${block.miner_address}</div>
+                        <div class="recording-id" style="color:${r.color};">${r.name} — ${zeroCount} zero${zeroCount !== 1 ? 's' : ''}</div>
+                    </div>
+                </div>
+            `;
+            if (!isGenesis) {
+                card.style.cursor = 'pointer';
+                card.addEventListener('click', () => {
+                    window.location.href = '/browse?id=' + block.recording_id;
+                });
+            }
+            return card;
+        }
+
+        function updateDiffDisplay(val) {
+            if (val == 0) { diffDisplay.textContent = '0 (every recording mines a block)'; return; }
+            diffDisplay.textContent = `${val} (requires ${val} zero${val > 1 ? 's' : ''} in ID)`;
+        }
+
+        diffSlider.addEventListener('input', () => updateDiffDisplay(diffSlider.value));
+
+        btnSetDiff.addEventListener('click', async () => {
+            const res = await fetch('/api/blockchain/difficulty', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({difficulty: parseInt(diffSlider.value)})
+            });
+            const data = await res.json();
+            updateDiffDisplay(data.difficulty);
+            loadBlockchain();
+        });
+
+        document.getElementById('btn-reset-chain').addEventListener('click', async () => {
+            if (!confirm('Reset the blockchain? All mined blocks and NFTs will be lost.')) return;
+            await fetch('/api/blockchain', {method: 'DELETE'});
+            loadBlockchain();
+        });
+
+        // WebSocket for live updates
+        function connectWS() {
+            const ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                if (msg.type === 'block_mined') {
+                    showNotification(`⛏️ Block #${msg.block.index} mined!`);
+                    loadBlockchain();
+                }
+                if (msg.type === 'mining_failed' || msg.type === 'block_mined') {
+                    if (msg.stats) renderStats(msg.stats);
+                }
+            };
+            ws.onclose = () => setTimeout(connectWS, 3000);
+        }
+
+        function showNotification(text) {
+            notification.textContent = text;
+            notification.classList.add('show');
+            setTimeout(() => notification.classList.remove('show'), 4000);
+        }
+
+        loadBlockchain();
+        connectWS();
+    </script>
+</body>
+</html>

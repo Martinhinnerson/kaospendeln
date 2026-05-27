@@ -23,16 +23,12 @@ BUTTON_TRIGGER = "X001A[17]"
 # Approximate data rate from device (points per second) — adjust if needed
 DATA_RATE_HZ = 30
 MAX_RECORDINGS = 50000  # keep last N recordings in memory (resets daily on restart)
-# Dead-zone threshold: if movement is less than this, treat as stationary (suppress live broadcast)
-DEADZONE_THRESHOLD = 2.0  # adjust based on device coordinate scale
 
 # State
 connected_clients: list[WebSocket] = []
 recording_state = {"active": False, "start_time": 0.0, "duration": RECORDING_DURATION, "points": []}
 recordings_history: list[dict] = []  # {id, points, duration, timestamp}
 background_tasks: set[asyncio.Task] = set()
-last_broadcast_point: dict = {"x": None, "y": None}
-device_connected: bool = False
 
 # ---------------------------------------------------------------------------
 # SQLite persistence
@@ -137,15 +133,9 @@ async def handle_live_point(x: float, y: float, t: float | None = None):
 
     timestamp = t if t is not None else time.time()
     point = {"x": x, "y": y, "t": timestamp}
+    await broadcast({"type": "live", "point": point})
 
-    # Dead-zone filter: only broadcast if movement exceeds threshold
-    lx, ly = last_broadcast_point["x"], last_broadcast_point["y"]
-    if lx is None or ly is None or (abs(x - lx) ** 2 + abs(y - ly) ** 2) ** 0.5 > DEADZONE_THRESHOLD:
-        last_broadcast_point["x"] = x
-        last_broadcast_point["y"] = y
-        await broadcast({"type": "live", "point": point})
-
-    # If recording, always buffer the point (no filtering for stored data)
+    # If recording, buffer the point
     if recording_state["active"]:
         elapsed = timestamp - recording_state["start_time"]
         if elapsed <= recording_state["duration"]:
@@ -171,25 +161,16 @@ def _track_task(coro):
 
 
 async def tcp_device_reader():
-    """Connect to the pendulum tracking device and stream coordinates.
-
-    Continuously retries if the device is unreachable or the connection drops.
-    """
-    global device_connected
+    """Connect to the pendulum tracking device and stream coordinates."""
     token_buffer = ""
     pending_values: list[float] = []
     while True:
         try:
             reader, writer = await asyncio.open_connection(DEVICE_HOST, DEVICE_PORT)
             print(f"Connected to device at {DEVICE_HOST}:{DEVICE_PORT}")
-            device_connected = True
-            await broadcast({"type": "device_status", "connected": True})
-            token_buffer = ""
-            pending_values = []
             while True:
                 data = await reader.read(4096)
                 if not data:
-                    print("Device connection closed by remote end.")
                     break
                 # Accept multiple framing styles from device output:
                 # "(x,y)", "x,y", or raw whitespace-separated "x y x y ..."
@@ -224,16 +205,14 @@ async def tcp_device_reader():
             break
         except (ConnectionRefusedError, OSError) as e:
             print(f"Device connection failed: {e}. Retrying in 3s...")
-        device_connected = False
-        await broadcast({"type": "device_status", "connected": False})
         await asyncio.sleep(3)
 
 
 async def test_data_streamer():
-    """Replay recordings/output.csv as a fallback when the device is not connected."""
+    """Replay recordings/output.csv as if it were a live device stream."""
     csv_path = Path(__file__).parent / "recordings" / "output.csv"
     if not csv_path.exists():
-        print("No test data found at recordings/output.csv — fallback disabled")
+        print("No test data found at recordings/output.csv")
         return
 
     pts = []
@@ -249,20 +228,14 @@ async def test_data_streamer():
             except (ValueError, IndexError):
                 pass
 
-    print(f"Fallback data loaded: {len(pts)} points from {csv_path.name}")
+    print(f"Test mode: replaying {len(pts)} points from {csv_path.name}")
     interval = 1.0 / DATA_RATE_HZ
 
     while True:
-        # Only stream test data when the real device is not connected
-        if device_connected:
-            await asyncio.sleep(1)
-            continue
         for x, y in pts:
-            if device_connected:
-                break
             await handle_live_point(x, y)
             await asyncio.sleep(interval)
-        # Short pause before looping
+        # Loop back to beginning after full replay
         await asyncio.sleep(1)
 
 
@@ -344,10 +317,14 @@ async def button_listener():
 @app.on_event("startup")
 async def startup():
     """Start the data source and button listener background tasks."""
-    # Always start the TCP reader (it retries continuously)
-    _track_task(tcp_device_reader())
-    # Start the fallback test data streamer (only emits when device is disconnected)
-    _track_task(test_data_streamer())
+    import sys
+    if "--test" in sys.argv or not is_device_reachable():
+        print("Starting in TEST mode (replaying CSV data)")
+        _track_task(test_data_streamer())
+    else:
+        print("Starting in LIVE mode (connecting to device)")
+        _track_task(tcp_device_reader())
+
     # Always try to start the button listener
     _track_task(button_listener())
 
