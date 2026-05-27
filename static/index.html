@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaospendeln</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        #header {
+            display: flex;
+            align-items: center;
+            padding: 10px 20px;
+            background: #16213e;
+            border-bottom: 1px solid #0f3460;
+            z-index: 10;
+        }
+        #header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            color: #58a6ff;
+        }
+        .header-logo {
+            height: 28px;
+            margin-right: 12px;
+            object-fit: contain;
+        }
+        .header-logo-sick {
+            margin-right: 0;
+            margin-left: auto;
+            height: 22px;
+        }
+        #daily-counter {
+            font-size: 13px;
+            color: rgba(255,255,255,0.6);
+            margin-left: 16px;
+            white-space: nowrap;
+        }
+        #daily-counter strong {
+            color: #ffeb3b;
+            font-size: 16px;
+        }
+        .status {
+            font-size: 14px;
+            padding: 4px 12px;
+            border-radius: 12px;
+            background: #0f3460;
+            margin-right: 12px;
+        }
+        .status.connected { color: #4caf50; }
+        .status.disconnected { color: #f44336; }
+        .status.recording { color: #ff9800; animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { opacity: 0.5; } }
+
+        /* Admin menu */
+        #admin-toggle {
+            background: none;
+            border: 1px solid #333;
+            color: #aaa;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 18px;
+            line-height: 1;
+        }
+        #admin-toggle:hover { background: #0f3460; color: #fff; }
+        .header-link {
+            background: none;
+            border: 1px solid #333;
+            color: #aaa;
+            padding: 4px 10px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 12px;
+            margin-right: 8px;
+        }
+        .header-link:hover { background: #0f3460; color: #fff; }
+        #admin-panel {
+            display: none;
+            position: absolute;
+            top: 50px;
+            right: 10px;
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+            z-index: 100;
+            min-width: 260px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        #admin-panel.open { display: block; }
+        #admin-panel h3 { font-size: 15px; margin-bottom: 12px; color: #58a6ff; }
+        .admin-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .admin-row label { min-width: 65px; }
+        .admin-row input[type="range"] { width: 100px; }
+        .admin-row span { min-width: 32px; text-align: right; }
+        .admin-btn {
+            padding: 7px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            margin-right: 6px;
+            margin-bottom: 6px;
+        }
+        .admin-btn.red { background: #e53935; color: white; }
+        .admin-btn.green { background: #43a047; color: white; }
+        .admin-btn.blue { background: #1565c0; color: white; }
+        .admin-btn.orange { background: #f57c00; color: white; }
+        .admin-btn:disabled { background: #555; cursor: not-allowed; }
+
+        /* Main layout */
+        #main {
+            flex: 1;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Left panel: live view */
+        #left-panel {
+            flex: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .panel-label {
+            position: absolute;
+            top: 10px;
+            left: 14px;
+            font-size: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: rgba(255,255,255,0.5);
+            pointer-events: none;
+            z-index: 5;
+        }
+        .divider {
+            width: 1px;
+            background: #0f3460;
+        }
+
+        /* Right panel: grid of recordings */
+        #right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+        .panel-header {
+            padding: 8px 14px;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: rgba(255,255,255,0.5);
+            background: #16213e;
+            border-bottom: 1px solid #0f3460;
+            flex-shrink: 0;
+        }
+        #recordings-grid {
+            flex: 1;
+            display: grid;
+            gap: 1px;
+            background: #0f3460;
+            overflow: hidden;
+        }
+        .recording-cell {
+            background: #1a1a2e;
+            position: relative;
+            cursor: pointer;
+            overflow: hidden;
+        }
+        .recording-cell.selected {
+            outline: 2px solid #58a6ff;
+            outline-offset: -2px;
+        }
+        .recording-cell canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .cell-label {
+            position: absolute;
+            bottom: 12px;
+            left: 8px;
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            pointer-events: none;
+            z-index: 2;
+        }
+        .cell-type {
+            position: absolute;
+            top: 6px;
+            left: 8px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: rgba(255,255,255,0.4);
+            pointer-events: none;
+        }
+        .cell-type-en {
+            position: absolute;
+            top: 20px;
+            left: 8px;
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: rgba(255,255,255,0.25);
+            pointer-events: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Prompt in header */
+        #prompt {
+            flex: 1;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+        #prompt .main-text {
+            font-size: 20px;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.85);
+        }
+        #prompt .sub-text {
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.4);
+            margin-left: 12px;
+        }
+        #prompt.hidden { display: none; }
+
+        /* Right panel empty prompt */
+        #right-prompt {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            pointer-events: none;
+            z-index: 5;
+        }
+        #right-prompt .main-text {
+            font-size: 28px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 10px;
+        }
+        #right-prompt .sub-text {
+            font-size: 15px;
+            color: rgba(255, 255, 255, 0.35);
+        }
+        #right-prompt.hidden { display: none; }
+
+        /* Countdown overlay */
+        .countdown {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 56px;
+            font-weight: bold;
+            color: rgba(255, 152, 0, 0.8);
+            display: none;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Pause overlay */
+        #pause-overlay {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            font-size: 11px;
+            color: rgba(255, 152, 0, 0.8);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: none;
+            pointer-events: none;
+            z-index: 5;
+        }
+        #pause-overlay.visible { display: block; }
+
+        /* Experimental views */
+        #canvas-phase {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            background: rgba(26, 26, 46, 0.95);
+        }
+        #three-container {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            background: #1a1a2e;
+        }
+        #three-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* Postcard overlay */
+        #postcard-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #0d0d1a;
+            z-index: 200;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        #postcard-overlay.visible { display: flex; }
+        #postcard-frame {
+            position: relative;
+            width: 70vmin;
+            height: 70vmin;
+            border: 3px solid rgba(88, 166, 255, 0.3);
+            border-radius: 16px;
+            background: #1a1a2e;
+            box-shadow: 0 0 60px rgba(88, 166, 255, 0.1);
+            overflow: hidden;
+        }
+        #postcard-frame canvas {
+            width: 100%;
+            height: 100%;
+        }
+        #postcard-branding {
+            position: absolute;
+            bottom: 16px;
+            left: 0; right: 0;
+            text-align: center;
+        }
+        #postcard-branding .brand-title {
+            font-size: 14px;
+            color: rgba(255,255,255,0.4);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        #postcard-branding .brand-date {
+            font-size: 11px;
+            color: rgba(255,255,255,0.2);
+            margin-top: 4px;
+        }
+        #postcard-branding .brand-id {
+            font-size: 48px;
+            font-family: monospace;
+            font-weight: bold;
+            color: rgba(88,166,255,0.85);
+            margin-bottom: 8px;
+            letter-spacing: 4px;
+        }
+        #postcard-header {
+            margin-bottom: 24px;
+            text-align: center;
+        }
+        #postcard-header .pc-title {
+            font-size: 24px;
+            font-weight: 600;
+            color: rgba(255,255,255,0.85);
+            margin-bottom: 6px;
+        }
+        #postcard-header .pc-subtitle {
+            font-size: 15px;
+            color: rgba(255,255,255,0.4);
+        }
+        #postcard-footer {
+            margin-top: 20px;
+            text-align: center;
+        }
+        #postcard-footer .pc-hint {
+            font-size: 18px;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 4px;
+        }
+        #postcard-footer .pc-hint-en {
+            font-size: 14px;
+            color: rgba(255,255,255,0.3);
+        }
+        .pc-logos {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 24px;
+            margin-top: 16px;
+        }
+        .pc-logo {
+            height: 32px;
+            object-fit: contain;
+            opacity: 0.7;
+        }
+        #postcard-timer {
+            position: absolute;
+            top: 16px;
+            right: 20px;
+            font-size: 14px;
+            color: rgba(255,255,255,0.25);
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <img src="/static/img/fenomen-logo.png" alt="Fenomenmagasinet" class="header-logo">
+        <h1>Kaospendeln</h1>
+        <span id="daily-counter"><strong>0</strong> unika m&ouml;nster har spelats in</span>
+        <div id="prompt">
+            <span class="main-text">Tryck p&aring; knappen f&ouml;r att spela in</span>
+            <span class="sub-text">Press the button to record</span>
+        </div>
+        <span id="status" class="status disconnected">Disconnected</span>
+        <a href="/browse" class="header-link">Historik</a>
+        <img src="/static/img/SICK-logo-blue.svg" alt="SICK" class="header-logo header-logo-sick">
+        <button id="admin-toggle">&#x22EF;</button>
+    </div>
+
+    <div id="admin-panel">
+        <h3>Admin Controls</h3>
+        <div>
+            <button class="admin-btn red" id="btn-record">&#x25CF; Record</button>
+            <button class="admin-btn orange" id="btn-pause">&#x23F8; Pause Live</button>
+            <button class="admin-btn blue" id="btn-export" disabled>&#x2B07; CSV</button>
+        </div>
+        <div class="admin-row">
+            <label>Speed:</label>
+            <input type="range" id="speed-slider" min="0.25" max="4" step="0.25" value="1">
+            <span id="speed-label">1&times;</span>
+        </div>
+        <div class="admin-row">
+            <label>Trail:</label>
+            <input type="range" id="trail-slider" min="10" max="500" step="10" value="200">
+            <span id="trail-label">200</span>
+        </div>
+        <div class="admin-row">
+            <label>Duration:</label>
+            <input type="range" id="duration-slider" min="5" max="60" step="5" value="10">
+            <span id="duration-label">10s</span>
+        </div>
+        <div class="admin-row">
+            <label>History:</label>
+            <input type="range" id="history-slider" min="1" max="6" step="1" value="3">
+            <span id="history-label">3</span>
+        </div>
+        <hr style="border-color: #0f3460; margin: 12px 0;">
+        <h3>Experimental</h3>
+        <div class="admin-row">
+            <label style="min-width:auto;">
+                <input type="checkbox" id="chk-phase-space"> Fasrum / Phase space
+            </label>
+        </div>
+        <div class="admin-row">
+            <label style="min-width:auto;">
+                <input type="checkbox" id="chk-3d-ribbon"> 3D-band / 3D ribbon
+            </label>
+        </div>
+        <div class="admin-row">
+            <label style="min-width:auto;">
+                <input type="checkbox" id="chk-qr-postcard" checked> Vykort / Postcard
+            </label>
+        </div>
+        <hr style="border-color: #0f3460; margin: 12px 0;">
+        <button class="admin-btn red" id="btn-clear-db">&#x1F5D1; Rensa databas / Clear DB</button>
+    </div>
+
+    <div id="main">
+        <!-- Left: Live view -->
+        <div id="left-panel">
+            <span class="panel-label">Live</span>
+            <canvas id="canvas-live"></canvas>
+            <canvas id="canvas-phase" style="display:none;"></canvas>
+            <div id="three-container" style="display:none;"></div>
+            <div class="countdown" id="countdown-live"></div>
+            <div id="pause-overlay">&#x23F8; PAUSED</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Right: Recording grid -->
+        <div id="right-panel">
+            <div class="panel-header">Senaste inspelningar</div>
+            <div id="recordings-grid"></div>
+            <div id="right-prompt">
+                <div class="main-text">Tryck p&aring; knappen f&ouml;r att spela in</div>
+                <div class="sub-text">Press the button to record</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Postcard overlay -->
+    <div id="postcard-overlay">
+        <span id="postcard-timer"></span>
+        <div id="postcard-header">
+            <div class="pc-title">Ditt unika m&ouml;nster</div>
+            <div class="pc-subtitle">Your unique pattern</div>
+        </div>
+        <div id="postcard-frame">
+            <canvas id="postcard-canvas"></canvas>
+            <div id="postcard-branding">
+                <div class="brand-title">Kaospendeln</div>
+                <div class="brand-id" id="postcard-id"></div>
+                <div class="brand-date" id="postcard-date"></div>
+            </div>
+        </div>
+        <div id="postcard-footer">
+            <div class="pc-hint">&#x1F4F7; Ta en bild med din telefon!</div>
+            <div class="pc-hint-en">Take a photo with your phone!</div>
+            <div class="pc-logos">
+                <img src="/static/img/fenomen-logo.png" alt="Fenomenmagasinet" class="pc-logo">
+                <img src="/static/img/sick-logo.svg" alt="SICK" class="pc-logo">
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/draw.js"></script>
+    <script>
+    // =========================================================================
+    // State
+    // =========================================================================
+    const state = {
+        ws: null,
+        connected: false,
+        recording: false,
+        recordStartTime: 0,
+        livePaused: false,
+        livePoints: [],
+        recordings: [],         // array of {points, duration, normalized, startTime}
+        selectedIndex: 0,       // which recording is "selected" (for export etc)
+        speed: 1,
+        trailLength: 200,
+        recordDuration: 10,     // seconds
+        historyCount: 3,        // how many recordings to show
+        phaseSpace: false,
+        ribbon3d: false,
+        qrPostcard: true,
+        dailyCount: 0,
+    };
+
+    // =========================================================================
+    // DOM
+    // =========================================================================
+    const canvasLive = document.getElementById('canvas-live');
+    const ctxLive = canvasLive.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const countdownEl = document.getElementById('countdown-live');
+    const promptEl = document.getElementById('prompt');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const adminToggle = document.getElementById('admin-toggle');
+    const adminPanel = document.getElementById('admin-panel');
+    const btnRecord = document.getElementById('btn-record');
+    const btnPause = document.getElementById('btn-pause');
+    const btnExport = document.getElementById('btn-export');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedLabel = document.getElementById('speed-label');
+    const trailSlider = document.getElementById('trail-slider');
+    const trailLabel = document.getElementById('trail-label');
+    const durationSlider = document.getElementById('duration-slider');
+    const durationLabel = document.getElementById('duration-label');
+    const historySlider = document.getElementById('history-slider');
+    const historyLabel = document.getElementById('history-label');
+    const recordingsGrid = document.getElementById('recordings-grid');
+    const rightPromptEl = document.getElementById('right-prompt');
+    const canvasPhase = document.getElementById('canvas-phase');
+    const ctxPhase = canvasPhase.getContext('2d');
+    const threeContainer = document.getElementById('three-container');
+    const dailyCounterEl = document.getElementById('daily-counter');
+    const chkPhaseSpace = document.getElementById('chk-phase-space');
+    const chk3dRibbon = document.getElementById('chk-3d-ribbon');
+    const chkQrPostcard = document.getElementById('chk-qr-postcard');
+
+    // =========================================================================
+    // Canvas sizing
+    // =========================================================================
+    function sizeCanvas(canvas) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        canvas.width = rect.width * devicePixelRatio;
+        canvas.height = rect.height * devicePixelRatio;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+
+    function resizeAll() {
+        sizeCanvas(canvasLive);
+        if (state.phaseSpace) sizeCanvas(canvasPhase);
+        if (state.ribbon3d && threeRenderer) {
+            const rect = threeContainer.getBoundingClientRect();
+            threeRenderer.setSize(rect.width, rect.height);
+            threeCamera.aspect = rect.width / rect.height;
+            threeCamera.updateProjectionMatrix();
+        }
+        // Resize all recording cells
+        document.querySelectorAll('.recording-cell canvas').forEach(c => sizeCanvas(c));
+        redrawAllStatic();
+    }
+    window.addEventListener('resize', resizeAll);
+
+    // =========================================================================
+    // Coordinate helpers
+    // =========================================================================
+    function normalizePoints(points) {
+        if (points.length === 0) return [];
+        const xs = points.map(p => p.x);
+        const ys = points.map(p => p.y);
+        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const centered = points.map(p => ({ x: p.x - meanX, y: p.y - meanY, t: p.t }));
+        const maxAbs = Math.max(...centered.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))), 0.001);
+        return centered.map(p => ({ x: p.x / maxAbs, y: p.y / maxAbs, t: p.t }));
+    }
+
+    function toCanvasCoord(canvas, nx, ny) {
+        const w = canvas.width / devicePixelRatio;
+        const h = canvas.height / devicePixelRatio;
+        const size = Math.min(w, h) * 0.85;
+        return {
+            cx: w / 2 + nx * (size / 2),
+            cy: h / 2 + ny * (size / 2)
+        };
+    }
+
+    // =========================================================================
+    // progressColor and drawSmoothTrail are in draw.js
+
+    // =========================================================================
+    // Draw live trail (fading blue)
+    // =========================================================================
+    function drawLiveTrail(ctx, canvas, points, headIndex) {
+        const trail = state.trailLength;
+        const start = Math.max(0, headIndex - trail);
+        const segment = points.slice(start, headIndex + 1);
+        if (segment.length < 2) return;
+
+        const coordFn = (pt) => toCanvasCoord(canvas, pt.x, pt.y);
+        drawSmoothTrail(ctx, segment, coordFn, (i, total) => {
+            const progress = i / total;
+            return { color: `rgba(88, 166, 255, ${0.1 + progress * 0.7})`, width: 0.5 + progress * 3 };
+        });
+
+        // Dot at head
+        const head = segment[segment.length - 1];
+        const hc = toCanvasCoord(canvas, head.x, head.y);
+        ctx.beginPath();
+        ctx.arc(hc.cx, hc.cy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffeb3b';
+        ctx.shadowColor = '#ffeb3b';
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    // =========================================================================
+    // Draw playback trail (time-color-coded)
+    // =========================================================================
+    function drawPlaybackTrail(ctx, canvas, points, headIndex) {
+        const trail = state.trailLength;
+        const start = Math.max(0, headIndex - trail);
+        const segment = points.slice(start, headIndex + 1);
+        if (segment.length < 2) return;
+
+        const coordFn = (pt) => toCanvasCoord(canvas, pt.x, pt.y);
+        drawSmoothTrail(ctx, segment, coordFn, (i, total) => {
+            const globalProgress = (start + i) / points.length;
+            const localProgress = i / total;
+            return { color: progressColor(globalProgress, 0.15 + localProgress * 0.7), width: 0.5 + localProgress * 2.5 };
+        });
+
+        // Dot at head
+        const head = segment[segment.length - 1];
+        const hc = toCanvasCoord(canvas, head.x, head.y);
+        const headProgress = headIndex / points.length;
+        ctx.beginPath();
+        ctx.arc(hc.cx, hc.cy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = progressColor(headProgress, 1);
+        ctx.shadowColor = progressColor(headProgress, 1);
+        ctx.shadowBlur = 8;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    // =========================================================================
+    // Draw static trail map (full recording, color = time)
+    // =========================================================================
+    function drawStaticOnCanvas(canvas, pts) {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width / devicePixelRatio;
+        const h = canvas.height / devicePixelRatio;
+        ctx.clearRect(0, 0, w, h);
+        if (pts.length < 2) return;
+
+        const coordFn = (pt) => toCanvasCoord(canvas, pt.x, pt.y);
+        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
+            const progress = i / (total - 1);
+            return { color: progressColor(progress, 0.8), width: 1.5 };
+        });
+    }
+
+    // =========================================================================
+    // Recording grid management
+    // =========================================================================
+    function buildGrid() {
+        recordingsGrid.innerHTML = '';
+        const count = state.historyCount;
+        const visible = state.recordings.slice(-count);
+
+        if (visible.length === 0) return;
+
+        // Grid: each recording gets 2 cells (playback + trail map) stacked
+        // Layout: columns = recordings, rows = 2 (playback, map)
+        const cols = visible.length;
+        recordingsGrid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        recordingsGrid.style.gridTemplateRows = '1fr 1fr';
+
+        // Top row: playback animations
+        visible.forEach((rec, i) => {
+            const globalIdx = Math.max(0, state.recordings.length - count) + i;
+            const cell = document.createElement('div');
+            cell.className = 'recording-cell' + (globalIdx === state.selectedIndex ? ' selected' : '');
+            cell.dataset.index = globalIdx;
+            cell.dataset.type = 'playback';
+            const canvas = document.createElement('canvas');
+            canvas.dataset.recIndex = globalIdx;
+            canvas.dataset.cellType = 'playback';
+            cell.appendChild(canvas);
+            const typeLabel = document.createElement('span');
+            typeLabel.className = 'cell-type';
+            typeLabel.textContent = 'uppspelning';
+            cell.appendChild(typeLabel);
+            const typeLabelEn = document.createElement('span');
+            typeLabelEn.className = 'cell-type-en';
+            typeLabelEn.textContent = 'playback';
+            cell.appendChild(typeLabelEn);
+            const label = document.createElement('span');
+            label.className = 'cell-label';
+            label.textContent = `#${rec.id || (globalIdx + 1)}`;
+            cell.appendChild(label);
+            cell.addEventListener('click', () => selectRecording(globalIdx));
+            recordingsGrid.appendChild(cell);
+        });
+
+        // Bottom row: static trail maps
+        visible.forEach((rec, i) => {
+            const globalIdx = Math.max(0, state.recordings.length - count) + i;
+            const cell = document.createElement('div');
+            cell.className = 'recording-cell' + (globalIdx === state.selectedIndex ? ' selected' : '');
+            cell.dataset.index = globalIdx;
+            cell.dataset.type = 'map';
+            const canvas = document.createElement('canvas');
+            canvas.dataset.recIndex = globalIdx;
+            canvas.dataset.cellType = 'map';
+            cell.appendChild(canvas);
+            const typeLabel = document.createElement('span');
+            typeLabel.className = 'cell-type';
+            typeLabel.textContent = 'spårkarta';
+            cell.appendChild(typeLabel);
+            const typeLabelEn = document.createElement('span');
+            typeLabelEn.className = 'cell-type-en';
+            typeLabelEn.textContent = 'trail map';
+            cell.appendChild(typeLabelEn);
+            const label = document.createElement('span');
+            label.className = 'cell-label';
+            label.textContent = `#${rec.id || (globalIdx + 1)}`;
+            cell.appendChild(label);
+            cell.addEventListener('click', () => selectRecording(globalIdx));
+            recordingsGrid.appendChild(cell);
+        });
+
+        // Size and draw static maps
+        requestAnimationFrame(() => {
+            document.querySelectorAll('.recording-cell canvas').forEach(c => sizeCanvas(c));
+            redrawAllStatic();
+        });
+    }
+
+    function selectRecording(idx) {
+        state.selectedIndex = idx;
+        document.querySelectorAll('.recording-cell').forEach(cell => {
+            cell.classList.toggle('selected', parseInt(cell.dataset.index) === idx);
+        });
+        btnExport.disabled = false;
+    }
+
+    function redrawAllStatic() {
+        document.querySelectorAll('canvas[data-cell-type="map"]').forEach(canvas => {
+            const idx = parseInt(canvas.dataset.recIndex);
+            const rec = state.recordings[idx];
+            if (rec) drawStaticOnCanvas(canvas, rec.normalized);
+        });
+    }
+
+    // =========================================================================
+    // Animation loop
+    // =========================================================================
+    function drawFrame() {
+        // --- Live canvas ---
+        const wL = canvasLive.width / devicePixelRatio;
+        const hL = canvasLive.height / devicePixelRatio;
+        ctxLive.clearRect(0, 0, wL, hL);
+
+        // Crosshair
+        ctxLive.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctxLive.lineWidth = 1;
+        ctxLive.beginPath();
+        ctxLive.moveTo(wL / 2, 0); ctxLive.lineTo(wL / 2, hL);
+        ctxLive.moveTo(0, hL / 2); ctxLive.lineTo(wL, hL / 2);
+        ctxLive.stroke();
+
+        if (state.livePoints.length > 2) {
+            drawLiveTrail(ctxLive, canvasLive, state.livePoints, state.livePoints.length - 1);
+        }
+
+        // Phase space overlay
+        if (state.phaseSpace) {
+            drawPhaseSpace();
+        }
+
+        // Countdown during recording
+        if (state.recording) {
+            const elapsed = (Date.now() - state.recordStartTime) / 1000;
+            const remaining = Math.max(0, state.recordDuration - elapsed);
+            countdownEl.style.display = 'block';
+            countdownEl.textContent = Math.ceil(remaining) + 's';
+        } else {
+            countdownEl.style.display = 'none';
+        }
+
+        // --- Playback canvases (loop continuously) ---
+        document.querySelectorAll('canvas[data-cell-type="playback"]').forEach(canvas => {
+            const idx = parseInt(canvas.dataset.recIndex);
+            const rec = state.recordings[idx];
+            if (!rec) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width / devicePixelRatio;
+            const h = canvas.height / devicePixelRatio;
+            ctx.clearRect(0, 0, w, h);
+
+            const pts = rec.normalized;
+            const elapsed = (performance.now() - rec.playbackStart) / 1000 * state.speed;
+            const duration = rec.duration;
+            const progress = (elapsed % duration) / duration;
+            const headIdx = Math.floor(progress * (pts.length - 1));
+            drawPlaybackTrail(ctx, canvas, pts, headIdx);
+
+            // Progress bar
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            ctx.fillRect(8, h - 6, w - 16, 2);
+            ctx.fillStyle = progressColor(progress, 0.7);
+            ctx.fillRect(8, h - 6, (w - 16) * progress, 2);
+        });
+
+        requestAnimationFrame(drawFrame);
+    }
+
+    // =========================================================================
+    // WebSocket
+    // =========================================================================
+    const rawLivePoints = [];
+
+    function handleLivePoint(p) {
+        if (state.livePaused) return;
+        rawLivePoints.push({ x: p.x, y: p.y, t: p.t });
+        if (rawLivePoints.length > 600) {
+            rawLivePoints.shift();
+        }
+        state.livePoints = normalizePoints(rawLivePoints);
+
+        // Feed phase space
+        if (state.phaseSpace) {
+            updatePhaseSpace(rawLivePoints);
+        }
+
+        // Feed 3D ribbon (update every 10th point for performance)
+        if (state.ribbon3d && rawLivePoints.length % 10 === 0) {
+            update3DRibbon(state.livePoints);
+        }
+    }
+
+    function connectWS() {
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        state.ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+        state.ws.onopen = () => {
+            state.connected = true;
+            statusEl.textContent = 'Connected';
+            statusEl.className = 'status connected';
+        };
+
+        state.ws.onclose = () => {
+            state.connected = false;
+            statusEl.textContent = 'Disconnected';
+            statusEl.className = 'status disconnected';
+            setTimeout(connectWS, 2000);
+        };
+
+        state.ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+
+            if (msg.type === 'live') {
+                handleLivePoint(msg.point);
+            }
+
+            if (msg.type === 'recording_started') {
+                state.recording = true;
+                state.recordStartTime = Date.now();
+                statusEl.textContent = 'Recording...';
+                statusEl.className = 'status recording';
+                btnRecord.disabled = true;
+            }
+
+            if (msg.type === 'recording_complete') {
+                state.recording = false;
+                const rec = {
+                    id: msg.id,
+                    points: msg.points,
+                    duration: msg.duration,
+                    normalized: normalizePoints(msg.points),
+                    playbackStart: performance.now(),
+                };
+                state.recordings.push(rec);
+                state.selectedIndex = state.recordings.length - 1;
+                statusEl.textContent = 'Connected';
+                statusEl.className = 'status connected';
+                btnRecord.disabled = false;
+                btnExport.disabled = false;
+                rightPromptEl.classList.add('hidden');
+                incrementDaily();
+                buildGrid();
+                if (state.qrPostcard) showPostcard(rec.normalized, rec.id);
+            }
+        };
+    }
+
+    // =========================================================================
+    // Controls
+    // =========================================================================
+    adminToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        adminPanel.classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+        if (!adminPanel.contains(e.target) && e.target !== adminToggle) {
+            adminPanel.classList.remove('open');
+        }
+    });
+
+    btnRecord.addEventListener('click', () => {
+        if (state.ws && state.connected) {
+            state.ws.send(JSON.stringify({ action: 'record', duration: state.recordDuration }));
+        }
+    });
+
+    btnPause.addEventListener('click', () => {
+        state.livePaused = !state.livePaused;
+        btnPause.textContent = state.livePaused ? '\u25B6 Resume Live' : '\u23F8 Pause Live';
+        pauseOverlay.classList.toggle('visible', state.livePaused);
+    });
+
+    btnExport.addEventListener('click', () => {
+        const rec = state.recordings[state.selectedIndex];
+        if (!rec) return;
+        const lines = rec.points.map(p => `${p.x},${p.y}`);
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `recording_${state.selectedIndex + 1}_${new Date().toISOString().slice(0,19)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('btn-clear-db').addEventListener('click', async () => {
+        if (!confirm('Rensa alla inspelningar? / Clear all recordings?')) return;
+        const res = await fetch('/api/recordings', { method: 'DELETE' });
+        if (res.ok) {
+            state.recordings = [];
+            state.selectedIndex = 0;
+            state.dailyCount = 0;
+            updateCounterDisplay();
+            buildGrid();
+        }
+    });
+
+    speedSlider.addEventListener('input', () => {
+        state.speed = parseFloat(speedSlider.value);
+        speedLabel.textContent = state.speed + '\u00d7';
+    });
+
+    trailSlider.addEventListener('input', () => {
+        state.trailLength = parseInt(trailSlider.value);
+        trailLabel.textContent = state.trailLength;
+    });
+
+    durationSlider.addEventListener('input', () => {
+        state.recordDuration = parseInt(durationSlider.value);
+        durationLabel.textContent = state.recordDuration + 's';
+    });
+
+    historySlider.addEventListener('input', () => {
+        state.historyCount = parseInt(historySlider.value);
+        historyLabel.textContent = state.historyCount;
+        buildGrid();
+    });
+
+    // Experimental toggles
+    chkPhaseSpace.addEventListener('change', () => {
+        state.phaseSpace = chkPhaseSpace.checked;
+        canvasPhase.style.display = state.phaseSpace ? 'block' : 'none';
+        if (state.phaseSpace) sizeCanvas(canvasPhase);
+    });
+
+    chk3dRibbon.addEventListener('change', () => {
+        state.ribbon3d = chk3dRibbon.checked;
+        threeContainer.style.display = state.ribbon3d ? 'block' : 'none';
+        if (state.ribbon3d) {
+            init3DRibbon();
+        } else {
+            destroy3DRibbon();
+        }
+    });
+
+    chkQrPostcard.addEventListener('change', () => {
+        state.qrPostcard = chkQrPostcard.checked;
+    });
+
+    // =========================================================================
+    // Total counter (from server DB)
+    // =========================================================================
+    async function loadTotalCount() {
+        try {
+            const res = await fetch('/api/total-count');
+            if (!res.ok) return;
+            const data = await res.json();
+            state.dailyCount = data.total;
+            updateCounterDisplay();
+        } catch (e) { /* ignore */ }
+    }
+
+    function incrementDaily() {
+        state.dailyCount++;
+        updateCounterDisplay();
+    }
+
+    function updateCounterDisplay() {
+        dailyCounterEl.innerHTML = `<strong>${state.dailyCount}</strong> unika m\u00f6nster har spelats in`;
+    }
+
+    // =========================================================================
+    // Postcard photo frame
+    // =========================================================================
+    const postcardOverlay = document.getElementById('postcard-overlay');
+    const postcardCanvas = document.getElementById('postcard-canvas');
+    const postcardDate = document.getElementById('postcard-date');
+    const postcardTimer = document.getElementById('postcard-timer');
+    let postcardTimeout = null;
+
+    function showPostcard(normalizedPts, recId) {
+        // Set date and ID
+        const now = new Date();
+        postcardDate.textContent = now.toLocaleDateString('sv-SE') + ' ' + now.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
+        document.getElementById('postcard-id').textContent = '#' + recId;
+
+        postcardOverlay.classList.add('visible');
+
+        // Size and draw on next frame
+        requestAnimationFrame(() => {
+            const rect = postcardCanvas.parentElement.getBoundingClientRect();
+            postcardCanvas.width = rect.width * devicePixelRatio;
+            postcardCanvas.height = rect.height * devicePixelRatio;
+            const ctx = postcardCanvas.getContext('2d');
+            ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+            drawPostcardArt(ctx, rect.width, rect.height, normalizedPts);
+        });
+
+        // Auto-dismiss after 15 seconds
+        let remaining = 15;
+        postcardTimer.textContent = `${remaining}s`;
+        if (postcardTimeout) clearInterval(postcardTimeout);
+        postcardTimeout = setInterval(() => {
+            remaining--;
+            postcardTimer.textContent = `${remaining}s`;
+            if (remaining <= 0) dismissPostcard();
+        }, 1000);
+    }
+
+    function drawPostcardArt(ctx, w, h, pts) {
+        // Dark background
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, w, h);
+
+        // Draw the full trail with time-based coloring
+        if (pts.length < 2) return;
+        const size = Math.min(w, h * 0.7) * 0.8;
+        const cx = w / 2;
+        const cy = h * 0.4; // draw in upper portion to leave room for branding
+
+        const coordFn = (pt) => ({ cx: cx + pt.x * (size / 2), cy: cy + pt.y * (size / 2) });
+        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
+            const progress = i / (total - 1);
+            const hue = (1 - progress) * 240;
+            return { color: `hsla(${hue}, 80%, 58%, 0.85)`, width: 2 };
+        });
+
+        // Glow dot at end
+        const last = pts[pts.length - 1];
+        const lx = cx + last.x * (size / 2);
+        const ly = cy + last.y * (size / 2);
+        ctx.beginPath();
+        ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff4081';
+        ctx.shadowColor = '#ff4081';
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    function dismissPostcard() {
+        postcardOverlay.classList.remove('visible');
+        if (postcardTimeout) { clearInterval(postcardTimeout); postcardTimeout = null; }
+    }
+
+    postcardOverlay.addEventListener('click', dismissPostcard);
+
+    // =========================================================================
+    // Phase space (velocity vs position)
+    // =========================================================================
+    const phasePoints = []; // {vx, vy}
+
+    function updatePhaseSpace(rawPoints) {
+        phasePoints.length = 0;
+        for (let i = 1; i < rawPoints.length; i++) {
+            const dt = (rawPoints[i].t || 1) - (rawPoints[i-1].t || 0);
+            if (dt <= 0) continue;
+            const vx = (rawPoints[i].x - rawPoints[i-1].x) / dt;
+            const vy = (rawPoints[i].y - rawPoints[i-1].y) / dt;
+            phasePoints.push({ vx, vy });
+        }
+    }
+
+    function drawPhaseSpace() {
+        if (!state.phaseSpace || phasePoints.length < 2) return;
+        const w = canvasPhase.width / devicePixelRatio;
+        const h = canvasPhase.height / devicePixelRatio;
+        ctxPhase.clearRect(0, 0, w, h);
+
+        // Normalize phase points
+        let maxV = 0.001;
+        phasePoints.forEach(p => {
+            maxV = Math.max(maxV, Math.abs(p.vx), Math.abs(p.vy));
+        });
+
+        // Axis labels
+        ctxPhase.fillStyle = 'rgba(255,255,255,0.3)';
+        ctxPhase.font = '11px sans-serif';
+        ctxPhase.fillText('vx \u2192', w - 35, h/2 + 15);
+        ctxPhase.fillText('vy \u2191', w/2 + 5, 15);
+
+        // Crosshair
+        ctxPhase.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctxPhase.lineWidth = 1;
+        ctxPhase.beginPath();
+        ctxPhase.moveTo(w/2, 0); ctxPhase.lineTo(w/2, h);
+        ctxPhase.moveTo(0, h/2); ctxPhase.lineTo(w, h/2);
+        ctxPhase.stroke();
+
+        // Draw trail
+        const trail = Math.min(phasePoints.length, state.trailLength);
+        const startIdx = phasePoints.length - trail;
+        const size = Math.min(w, h) * 0.85;
+
+        for (let i = startIdx + 1; i < phasePoints.length; i++) {
+            const progress = (i - startIdx) / trail;
+            const p1 = phasePoints[i - 1];
+            const p2 = phasePoints[i];
+            const x1 = w/2 + (p1.vx / maxV) * (size/2);
+            const y1 = h/2 - (p1.vy / maxV) * (size/2);
+            const x2 = w/2 + (p2.vx / maxV) * (size/2);
+            const y2 = h/2 - (p2.vy / maxV) * (size/2);
+
+            ctxPhase.beginPath();
+            ctxPhase.moveTo(x1, y1);
+            ctxPhase.lineTo(x2, y2);
+            ctxPhase.strokeStyle = `hsla(${progress * 300}, 80%, 60%, ${0.1 + progress * 0.7})`;
+            ctxPhase.lineWidth = 0.5 + progress * 2;
+            ctxPhase.lineCap = 'round';
+            ctxPhase.stroke();
+        }
+
+        // Head dot
+        if (phasePoints.length > 0) {
+            const last = phasePoints[phasePoints.length - 1];
+            const hx = w/2 + (last.vx / maxV) * (size/2);
+            const hy = h/2 - (last.vy / maxV) * (size/2);
+            ctxPhase.beginPath();
+            ctxPhase.arc(hx, hy, 5, 0, Math.PI * 2);
+            ctxPhase.fillStyle = '#ff4081';
+            ctxPhase.shadowColor = '#ff4081';
+            ctxPhase.shadowBlur = 10;
+            ctxPhase.fill();
+            ctxPhase.shadowBlur = 0;
+        }
+
+        // Label
+        ctxPhase.fillStyle = 'rgba(255,255,255,0.5)';
+        ctxPhase.font = '13px sans-serif';
+        ctxPhase.fillText('FASRUM / PHASE SPACE', 14, 20);
+    }
+
+    // =========================================================================
+    // 3D Ribbon (Three.js)
+    // =========================================================================
+    let threeScene, threeCamera, threeRenderer, threeControls, ribbonMesh;
+    let threeAnimId = null;
+
+    function init3DRibbon() {
+        if (threeRenderer) return; // already initialized
+
+        const rect = threeContainer.getBoundingClientRect();
+        const w = rect.width || 600;
+        const h = rect.height || 400;
+
+        threeScene = new THREE.Scene();
+        threeScene.background = new THREE.Color(0x1a1a2e);
+
+        threeCamera = new THREE.PerspectiveCamera(60, w / h, 0.1, 1000);
+        threeCamera.position.set(0, 0, 3);
+
+        threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+        threeRenderer.setSize(w, h);
+        threeRenderer.setPixelRatio(devicePixelRatio);
+        threeContainer.appendChild(threeRenderer.domElement);
+
+        threeControls = new THREE.OrbitControls(threeCamera, threeRenderer.domElement);
+        threeControls.enableDamping = true;
+        threeControls.dampingFactor = 0.05;
+
+        // Subtle grid
+        const grid = new THREE.GridHelper(4, 20, 0x0f3460, 0x0f3460);
+        grid.rotation.x = Math.PI / 2;
+        threeScene.add(grid);
+
+        // Ambient light
+        threeScene.add(new THREE.AmbientLight(0xffffff, 0.5));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(1, 2, 3);
+        threeScene.add(dirLight);
+
+        animate3D();
+    }
+
+    function destroy3DRibbon() {
+        if (threeAnimId) cancelAnimationFrame(threeAnimId);
+        threeAnimId = null;
+        if (threeRenderer) {
+            threeRenderer.dispose();
+            threeContainer.innerHTML = '';
+        }
+        threeRenderer = null;
+        threeScene = null;
+        threeCamera = null;
+        threeControls = null;
+        ribbonMesh = null;
+    }
+
+    function update3DRibbon(normalizedPts) {
+        if (!threeScene || normalizedPts.length < 3) return;
+
+        // Remove old ribbon
+        if (ribbonMesh) {
+            threeScene.remove(ribbonMesh);
+            ribbonMesh.geometry.dispose();
+            ribbonMesh.material.dispose();
+        }
+
+        // Build tube from points (x, y in [-1,1], t as z)
+        const curvePoints = [];
+        const totalT = normalizedPts.length;
+        for (let i = 0; i < normalizedPts.length; i++) {
+            const p = normalizedPts[i];
+            const z = (i / totalT) * 2 - 1; // z from -1 to 1
+            curvePoints.push(new THREE.Vector3(p.x, -p.y, z));
+        }
+
+        // Subsample if too many points
+        const maxPts = 500;
+        let sampled = curvePoints;
+        if (curvePoints.length > maxPts) {
+            sampled = [];
+            for (let i = 0; i < maxPts; i++) {
+                const idx = Math.floor(i * curvePoints.length / maxPts);
+                sampled.push(curvePoints[idx]);
+            }
+        }
+
+        const curve = new THREE.CatmullRomCurve3(sampled);
+        const tubeGeo = new THREE.TubeGeometry(curve, sampled.length * 2, 0.015, 8, false);
+
+        // Color by progress
+        const colors = [];
+        const posAttr = tubeGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+            const z = posAttr.getZ(i);
+            const progress = (z + 1) / 2; // 0-1
+            const hue = (1 - progress) * 0.66; // blue to red
+            const color = new THREE.Color().setHSL(hue, 0.8, 0.55);
+            colors.push(color.r, color.g, color.b);
+        }
+        tubeGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+        const mat = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            metalness: 0.3,
+            roughness: 0.6,
+        });
+
+        ribbonMesh = new THREE.Mesh(tubeGeo, mat);
+        threeScene.add(ribbonMesh);
+    }
+
+    function animate3D() {
+        threeAnimId = requestAnimationFrame(animate3D);
+        if (!threeRenderer) return;
+        threeControls.update();
+        threeRenderer.render(threeScene, threeCamera);
+    }
+
+    // =========================================================================
+    // Load recent recordings from server on page load
+    // =========================================================================
+    async function loadRecentRecordings() {
+        try {
+            const res = await fetch('/api/recordings');
+            if (!res.ok) return;
+            const list = await res.json();
+            // Take the last N recordings matching historyCount
+            const recent = list.slice(-state.historyCount);
+            for (const meta of recent) {
+                // Skip if already loaded (e.g. from WS)
+                if (state.recordings.some(r => r.id === meta.id)) continue;
+                const detail = await fetch(`/api/recordings/${meta.id}`);
+                if (!detail.ok) continue;
+                const data = await detail.json();
+                const rec = {
+                    id: data.id,
+                    points: data.points,
+                    duration: data.duration,
+                    normalized: normalizePoints(data.points),
+                    playbackStart: performance.now(),
+                };
+                state.recordings.push(rec);
+            }
+            if (state.recordings.length > 0) {
+                state.selectedIndex = state.recordings.length - 1;
+                rightPromptEl.classList.add('hidden');
+                btnExport.disabled = false;
+                buildGrid();
+            }
+        } catch (e) {
+            // Silently ignore — server may not have recordings yet
+        }
+    }
+
+    // =========================================================================
+    // Init
+    // =========================================================================
+    loadTotalCount();
+    connectWS();
+    loadRecentRecordings();
+    setTimeout(() => { sizeCanvas(canvasLive); sizeCanvas(canvasPhase); }, 50);
+    requestAnimationFrame(drawFrame);
+    </script>
+</body>
+</html>

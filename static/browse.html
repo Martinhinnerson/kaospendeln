@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaospendeln - Browse Recordings</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        h1 {
+            font-size: 24px;
+            color: #58a6ff;
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            font-size: 14px;
+            color: rgba(255,255,255,0.4);
+            margin-bottom: 24px;
+        }
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #58a6ff;
+            text-decoration: none;
+            font-size: 14px;
+        }
+        .back-link:hover { text-decoration: underline; }
+
+        /* Recordings list */
+        #recordings-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+        .rec-card {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 10px;
+            padding: 12px;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+        .rec-card:hover { border-color: #58a6ff; }
+        .rec-card.active { border-color: #58a6ff; box-shadow: 0 0 12px rgba(88,166,255,0.2); }
+        .rec-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .rec-card-id {
+            font-size: 16px;
+            font-weight: 600;
+            color: #58a6ff;
+        }
+        .rec-card-time {
+            font-size: 12px;
+            color: rgba(255,255,255,0.4);
+        }
+        .rec-card-meta {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+        }
+
+        /* Detail view */
+        #detail {
+            display: none;
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 12px;
+            padding: 24px;
+            margin-top: 20px;
+        }
+        #detail.visible { display: block; }
+        #detail h2 {
+            font-size: 18px;
+            color: #58a6ff;
+            margin-bottom: 16px;
+        }
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .detail-cell {
+            background: #1a1a2e;
+            border-radius: 8px;
+            position: relative;
+            aspect-ratio: 1;
+            overflow: hidden;
+        }
+        .detail-cell canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .detail-cell-label {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            font-size: 11px;
+            color: rgba(255,255,255,0.4);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .detail-meta {
+            font-size: 13px;
+            color: rgba(255,255,255,0.5);
+            line-height: 1.8;
+        }
+        .btn-export {
+            margin-top: 12px;
+            padding: 8px 16px;
+            background: #1565c0;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .btn-export:hover { background: #1976d2; }
+        .btn-print {
+            margin-top: 12px;
+            margin-left: 8px;
+            padding: 8px 16px;
+            background: #6a1b9a;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .btn-print:hover { background: #7b1fa2; }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: rgba(255,255,255,0.4);
+            font-size: 16px;
+        }
+
+        @media (max-width: 700px) {
+            .detail-grid { grid-template-columns: 1fr; }
+        }
+
+        #search-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        #search-input {
+            flex: 1;
+            max-width: 300px;
+            padding: 8px 12px;
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            color: #e0e0e0;
+            font-size: 14px;
+            font-family: monospace;
+        }
+        #search-input::placeholder { color: rgba(255,255,255,0.3); }
+        #search-input:focus { outline: none; border-color: #58a6ff; }
+    </style>
+</head>
+<body>
+    <a class="back-link" href="/">&larr; Tillbaka till live / Back to live</a>
+    <h1>Inspelningar / Recordings</h1>
+    <p class="subtitle">Alla inspelningar fr&aring;n denna session</p>
+
+    <div id="search-bar">
+        <input type="text" id="search-input" placeholder="S&ouml;k ID / Search ID (e.g. a3f7c2)">
+    </div>
+
+    <div id="recordings-list"></div>
+    <div id="empty-state" class="empty-state">Inga inspelningar &auml;nnu. G&ouml;r en inspelning p&aring; huvudsidan.<br>No recordings yet.</div>
+
+    <div id="detail">
+        <h2 id="detail-title">Recording #1</h2>
+        <div class="detail-grid">
+            <div class="detail-cell">
+                <span class="detail-cell-label">Uppspelning / Playback</span>
+                <canvas id="detail-playback"></canvas>
+            </div>
+            <div class="detail-cell" id="detail-postcard-cell">
+                <span class="detail-cell-label">Vykort / Postcard</span>
+                <canvas id="detail-postcard"></canvas>
+            </div>
+        </div>
+        <div class="detail-meta" id="detail-meta"></div>
+        <button class="btn-export" id="btn-detail-export">&#x2B07; Export CSV</button>
+        <button class="btn-print" id="btn-detail-print">&#x1F5A8; Ladda ner vykort / Download postcard</button>
+    </div>
+
+    <script src="/static/draw.js"></script>
+    <script>
+    const listEl = document.getElementById('recordings-list');
+    const detailEl = document.getElementById('detail');
+    const emptyEl = document.getElementById('empty-state');
+    const searchInput = document.getElementById('search-input');
+    const detailTitle = document.getElementById('detail-title');
+    const detailMeta = document.getElementById('detail-meta');
+    const canvasPlayback = document.getElementById('detail-playback');
+    const canvasPostcard = document.getElementById('detail-postcard');
+    const btnExport = document.getElementById('btn-detail-export');
+    const btnPrint = document.getElementById('btn-detail-print');
+
+    let recordings = [];
+    let activeRec = null;
+    let playbackAnimId = null;
+
+    // Preload logos for postcard rendering
+    const logoFenomen = new Image();
+    logoFenomen.src = '/static/img/fenomen-logo.png';
+    const logoSick = new Image();
+    logoSick.src = '/static/img/sick-logo.svg';
+
+    // ---- Helpers ----
+    function normalizePoints(points) {
+        if (points.length === 0) return [];
+        const xs = points.map(p => p.x);
+        const ys = points.map(p => p.y);
+        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const centered = points.map(p => ({ x: p.x - meanX, y: p.y - meanY, t: p.t }));
+        const maxAbs = Math.max(...centered.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))), 0.001);
+        return centered.map(p => ({ x: p.x / maxAbs, y: p.y / maxAbs, t: p.t }));
+    }
+
+    function sizeCanvas(canvas) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width * devicePixelRatio;
+        canvas.height = rect.height * devicePixelRatio;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+
+    function toCoord(canvas, nx, ny) {
+        const w = canvas.width / devicePixelRatio;
+        const h = canvas.height / devicePixelRatio;
+        const size = Math.min(w, h) * 0.85;
+        return { cx: w/2 + nx * (size/2), cy: h/2 + ny * (size/2) };
+    }
+
+    // ---- Draw functions ----
+    function drawPostcard(canvas, pts) {
+        sizeCanvas(canvas);
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width / devicePixelRatio;
+        const h = canvas.height / devicePixelRatio;
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, w, h);
+        if (pts.length < 2) return;
+        const size = Math.min(w, h) * 0.8;
+        const cx = w / 2;
+        const cy = h / 2 - 10;
+        const coordFn = (pt) => ({ cx: cx + pt.x * (size/2), cy: cy + pt.y * (size/2) });
+        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
+            const progress = i / (total - 1);
+            const hue = (1 - progress) * 240;
+            return { color: `hsla(${hue}, 80%, 58%, 0.85)`, width: 2 };
+        });
+        // Branding
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KAOSPENDELN', w/2, h - 12);
+    }
+
+    function startPlaybackLoop(canvas, pts, duration) {
+        if (playbackAnimId) cancelAnimationFrame(playbackAnimId);
+        sizeCanvas(canvas);
+        const startTime = performance.now();
+
+        function frame() {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width / devicePixelRatio;
+            const h = canvas.height / devicePixelRatio;
+            ctx.clearRect(0, 0, w, h);
+
+            const elapsed = (performance.now() - startTime) / 1000;
+            const progress = (elapsed % duration) / duration;
+            const headIdx = Math.floor(progress * (pts.length - 1));
+
+            // Draw trail
+            const trail = 200;
+            const start = Math.max(0, headIdx - trail);
+            const segment = pts.slice(start, headIdx + 1);
+            if (segment.length >= 2) {
+                const coordFn = (pt) => toCoord(canvas, pt.x, pt.y);
+                drawSmoothTrail(ctx, segment, coordFn, (i, total) => {
+                    const gp = (start + i) / pts.length;
+                    const lp = i / total;
+                    return { color: progressColor(gp, 0.15 + lp * 0.7), width: 0.5 + lp * 2.5 };
+                });
+            }
+
+            // Head dot
+            if (headIdx < pts.length) {
+                const head = toCoord(canvas, pts[headIdx].x, pts[headIdx].y);
+                ctx.beginPath();
+                ctx.arc(head.cx, head.cy, 5, 0, Math.PI * 2);
+                ctx.fillStyle = progressColor(progress, 1);
+                ctx.shadowColor = progressColor(progress, 1);
+                ctx.shadowBlur = 8;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Progress bar
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            ctx.fillRect(8, h - 14, w - 16, 2);
+            ctx.fillStyle = progressColor(progress, 0.7);
+            ctx.fillRect(8, h - 14, (w - 16) * progress, 2);
+
+            playbackAnimId = requestAnimationFrame(frame);
+        }
+        frame();
+    }
+
+    // ---- Load & display ----
+    async function loadRecordings() {
+        const res = await fetch('/api/recordings');
+        recordings = await res.json();
+        renderList();
+    }
+
+    function renderList() {
+        listEl.innerHTML = '';
+        const query = searchInput.value.trim().toLowerCase().replace(/^#/, '');
+        const filtered = query
+            ? recordings.filter(r => r.id.toLowerCase().includes(query))
+            : recordings;
+
+        if (filtered.length === 0) {
+            emptyEl.style.display = 'block';
+            emptyEl.textContent = query ? 'Inget resultat / No results' : 'Inga inspelningar ännu. Gör en inspelning på huvudsidan.\nNo recordings yet.';
+            return;
+        }
+        emptyEl.style.display = 'none';
+
+        filtered.slice().reverse().forEach(rec => {
+            const card = document.createElement('div');
+            card.className = 'rec-card';
+            card.dataset.id = rec.id;
+            const date = new Date(rec.timestamp * 1000);
+            card.innerHTML = `
+                <div class="rec-card-header">
+                    <span class="rec-card-id">#${rec.id}</span>
+                    <span class="rec-card-time">${date.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit', second:'2-digit'})}</span>
+                </div>
+                <div class="rec-card-meta">${rec.duration}s &middot; ${rec.point_count} punkter</div>
+            `;
+            card.addEventListener('click', () => showDetail(rec.id));
+            listEl.appendChild(card);
+        });
+    }
+
+    async function showDetail(id) {
+        // Highlight card
+        document.querySelectorAll('.rec-card').forEach(c => c.classList.toggle('active', c.dataset.id === id));
+
+        const res = await fetch(`/api/recordings/${id}`);
+        const rec = await res.json();
+        activeRec = rec;
+
+        const pts = normalizePoints(rec.points);
+        const date = new Date(rec.timestamp * 1000);
+
+        detailTitle.textContent = `Recording #${rec.id}`;
+        detailMeta.innerHTML = `
+            <strong>ID:</strong> ${rec.id}<br>
+            <strong>Tid / Time:</strong> ${date.toLocaleString('sv-SE')}<br>
+            <strong>Längd / Duration:</strong> ${rec.duration}s<br>
+            <strong>Datapunkter / Points:</strong> ${rec.points.length}
+        `;
+
+        detailEl.classList.add('visible');
+
+        // Draw views
+        requestAnimationFrame(() => {
+            drawPostcard(canvasPostcard, pts);
+            startPlaybackLoop(canvasPlayback, pts, rec.duration);
+        });
+    }
+
+    btnExport.addEventListener('click', () => {
+        if (!activeRec) return;
+        const lines = activeRec.points.map(p => `${p.x},${p.y}`);
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `recording_${activeRec.id}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
+    btnPrint.addEventListener('click', () => {
+        if (!activeRec) return;
+        const pts = normalizePoints(activeRec.points);
+
+        // Create a high-res print canvas (A6 postcard at 300dpi ≈ 1240×1748px)
+        const pw = 1240;
+        const ph = 1748;
+        const printCanvas = document.createElement('canvas');
+        printCanvas.width = pw;
+        printCanvas.height = ph;
+        const ctx = printCanvas.getContext('2d');
+
+        // Background
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, pw, ph);
+
+        // Border
+        ctx.strokeStyle = 'rgba(88, 166, 255, 0.3)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(40, 40, pw - 80, ph - 80);
+
+        // Draw trail centered in upper portion
+        const artSize = Math.min(pw, ph) * 0.6;
+        const cx = pw / 2;
+        const cy = ph * 0.4;
+
+        const coordFn = (pt) => ({ cx: cx + pt.x * (artSize / 2), cy: cy + pt.y * (artSize / 2) });
+        drawSmoothTrail(ctx, pts, coordFn, (i, total) => {
+            const progress = i / (total - 1);
+            const hue = (1 - progress) * 240;
+            return { color: `hsla(${hue}, 80%, 58%, 0.9)`, width: 3 };
+        });
+
+        // Title text
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.font = 'bold 48px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KAOSPENDELN', pw / 2, ph * 0.73);
+
+        // Unique ID — large on its own line
+        ctx.fillStyle = 'rgba(88,166,255,0.85)';
+        ctx.font = 'bold 80px monospace';
+        ctx.fillText(`#${activeRec.id}`, pw / 2, ph * 0.73 + 90);
+
+        // Date
+        const date = new Date(activeRec.timestamp * 1000);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.font = '28px sans-serif';
+        ctx.fillText(date.toLocaleString('sv-SE'), pw / 2, ph * 0.73 + 135);
+
+        // Subtitle
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.font = '24px sans-serif';
+        ctx.fillText('Ditt unika m\u00f6nster \u2014 Your unique pattern', pw / 2, ph * 0.88);
+
+        // Logos at bottom
+        const logoY = ph * 0.91;
+        const logoH = 50;
+        if (logoFenomen.complete && logoFenomen.naturalWidth) {
+            const aspect = logoFenomen.naturalWidth / logoFenomen.naturalHeight;
+            const lw = logoH * aspect;
+            ctx.drawImage(logoFenomen, pw / 2 - lw - 20, logoY, lw, logoH);
+        }
+        if (logoSick.complete && logoSick.naturalWidth) {
+            const aspect = logoSick.naturalWidth / logoSick.naturalHeight;
+            const lw = logoH * aspect;
+            ctx.drawImage(logoSick, pw / 2 + 20, logoY, lw, logoH);
+        }
+
+        // Download as PNG
+        printCanvas.toBlob(blob => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `kaospendeln_postcard_${activeRec.id}.png`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }, 'image/png');
+    });
+
+    // ---- Search ----
+    searchInput.addEventListener('input', () => renderList());
+
+    // ---- Auto-refresh ----
+    loadRecordings();
+    setInterval(loadRecordings, 5000);
+    </script>
+</body>
+</html>

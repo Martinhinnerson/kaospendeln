@@ -1,0 +1,11 @@
+[project]
+name = "fenomenmagasinet"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.136.3",
+    "pyserial>=3.5",
+    "uvicorn[standard]>=0.48.0",
+    "websockets>=16.0",
+]
