@@ -9,6 +9,9 @@
     <style>
         body {
             background: var(--bg-dark);
+            padding: 0;
+        }
+        .page-content {
             padding: 20px;
         }
 
@@ -110,12 +113,19 @@
     </style>
 </head>
 <body>
+    <div class="page-header">
+        <img src="/static/img/fenomen-logo.png" alt="Fenomenmagasinet" class="header-logo">
+        <h1>Kaospendeln</h1>
+        <img src="/static/img/SICK-logo-blue.svg" alt="SICK" class="header-logo header-logo-sick">
+    </div>
     <nav class="nav">
-        <a href="/">← Tillbaka</a>
-        <a href="/browse">Inspelningar</a>
-        <a href="/blockchain">Blockchain</a>
-        <a href="/wallet">Wallet</a>
+        <a href="/">🎨 Live</a>
+        <a href="/browse">📋 Inspelningar</a>
+        <a href="/blockchain">⛓️ Blockchain</a>
+        <a href="/halloffame">🏆 Hall of Fame</a>
+        <a href="/wallet" class="active">👛 Wallet</a>
     </nav>
+    <div class="page-content">
 
     <h1>👛 Plånbok</h1>
     <p class="subtitle">Din identitet på blockkedjan</p>
@@ -305,5 +315,6 @@
 
     init();
     </script>
+    </div>
 </body>
 </html>

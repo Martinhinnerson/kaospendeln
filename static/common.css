@@ -72,19 +72,60 @@ h2 {
 /* =========================================================================
    Navigation
    ========================================================================= */
+
+/* Page header (shared across all pages) */
+.page-header {
+    display: flex;
+    align-items: center;
+    padding: 10px 20px;
+    background: #0a1628;
+    border-bottom: 1px solid #0f3460;
+    gap: 12px;
+}
+.page-header .header-logo {
+    height: 32px;
+    object-fit: contain;
+}
+.page-header .header-logo-sick {
+    margin-left: auto;
+    height: 24px;
+    opacity: 0.7;
+}
+.page-header h1 {
+    font-size: 20px;
+    color: #f0b90b;
+    margin: 0;
+}
 .nav {
-    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 20px;
+    background: #0d1b30;
+    border-bottom: 1px solid #0f3460;
+    margin-bottom: 0;
 }
 
 .nav a {
-    color: var(--color-blue);
+    color: rgba(255,255,255,0.5);
     text-decoration: none;
     font-size: 14px;
-    margin-right: 16px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 8px;
+    transition: background 0.2s, color 0.2s;
+    margin-right: 0;
 }
 
 .nav a:hover {
-    text-decoration: underline;
+    background: #16213e;
+    color: #fff;
+    text-decoration: none;
+}
+
+.nav a.active {
+    background: #1565c0;
+    color: #fff;
 }
 
 /* =========================================================================

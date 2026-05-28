@@ -8,12 +8,23 @@
     <link rel="stylesheet" href="/static/common.css">
     <style>
         body {
+            padding: 0;
+        }
+        .page-content {
             padding: 20px;
         }
         h1 {
             font-size: 24px;
             color: var(--color-blue);
             margin-bottom: 8px;
+        }
+
+        /* Two-column layout */
+        .browse-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            align-items: start;
         }
 
         /* Recordings list */
@@ -60,7 +71,10 @@
             border: 1px solid #0f3460;
             border-radius: 12px;
             padding: 24px;
-            margin-top: 20px;
+            position: sticky;
+            top: 20px;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
         }
         #detail.visible { display: block; }
         #detail h2 {
@@ -126,6 +140,8 @@
 
         @media (max-width: 700px) {
             .detail-grid { grid-template-columns: 1fr; }
+            .browse-layout { grid-template-columns: 1fr; }
+            #detail { position: static; max-height: none; }
         }
 
         #search-bar {
@@ -149,12 +165,19 @@
     </style>
 </head>
 <body>
+    <div class="page-header">
+        <img src="/static/img/fenomen-logo.png" alt="Fenomenmagasinet" class="header-logo">
+        <h1>Kaospendeln</h1>
+        <img src="/static/img/SICK-logo-blue.svg" alt="SICK" class="header-logo header-logo-sick">
+    </div>
     <nav class="nav">
-        <a href="/">&larr; Tillbaka</a>
-        <a href="/browse">Inspelningar</a>
-        <a href="/blockchain">Blockchain</a>
-        <a href="/wallet">Wallet</a>
+        <a href="/">🎨 Live</a>
+        <a href="/browse" class="active">📋 Inspelningar</a>
+        <a href="/blockchain">⛓️ Blockchain</a>
+        <a href="/halloffame">🏆 Hall of Fame</a>
+        <a href="/wallet">👛 Wallet</a>
     </nav>
+    <div class="page-content">
     <h1>Inspelningar</h1>
     <p class="subtitle">Alla inspelningar från denna session</p>
 
@@ -162,8 +185,11 @@
         <input type="text" id="search-input" placeholder="Sök ID (t.ex. a3f7c2)">
     </div>
 
+    <div class="browse-layout">
+    <div>
     <div id="recordings-list"></div>
     <div id="empty-state" class="empty-state">Inga inspelningar ännu. Gör en inspelning på huvudsidan.</div>
+    </div>
 
     <div id="detail">
         <h2 id="detail-title">Recording #1</h2>
@@ -181,6 +207,7 @@
         <button class="btn-export" id="btn-detail-export">&#x2B07; Exportera CSV</button>
         <button class="btn-print" id="btn-detail-print">&#x1F5A8; Ladda ner vykort</button>
         <button class="btn-print" id="btn-detail-cert" style="display:none;background:#f0b90b;color:#000;">⛏️ Ladda ner certifikat</button>
+    </div>
     </div>
 
     <script src="/static/draw.js"></script>
@@ -349,5 +376,6 @@
     });
     setInterval(loadRecordings, 5000);
     </script>
+    </div>
 </body>
 </html>

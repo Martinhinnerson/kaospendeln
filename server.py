@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from blockchain import Blockchain, get_rarity
+from wallet import Wallet, list_wallets
 
 app = FastAPI()
 
@@ -129,7 +130,10 @@ async def broadcast(message: dict):
         except Exception:
             disconnected.append(ws)
     for ws in disconnected:
-        connected_clients.remove(ws)
+        try:
+            connected_clients.remove(ws)
+        except ValueError:
+            pass
 
 
 async def handle_live_point(x: float, y: float, t: float | None = None):
@@ -528,6 +532,40 @@ async def api_reset_blockchain():
     """Reset the blockchain."""
     blockchain.reset()
     return JSONResponse({"status": "reset"})
+
+
+# --- Wallet API ---
+
+@app.get("/api/wallets")
+async def api_wallets():
+    """List all wallets (public info)."""
+    return JSONResponse(list_wallets())
+
+
+@app.get("/api/wallet/new")
+async def api_wallet_new(name: str = ""):
+    """Create a new wallet."""
+    w = Wallet.generate(name=name)
+    w.save()
+    return JSONResponse(w.to_public_dict())
+
+
+@app.get("/api/wallet/{address}/nfts")
+async def api_wallet_nfts(address: str):
+    """Get NFTs owned by a wallet address."""
+    nfts = []
+    for block in blockchain.chain:
+        if block.recording_id == "genesis":
+            continue
+        if block.miner_address == address:
+            nfts.append({
+                "recording_id": block.recording_id,
+                "block_index": block.index,
+                "timestamp": block.timestamp,
+                "rarity": get_rarity(block.recording_id),
+                "hash": block.hash,
+            })
+    return JSONResponse(nfts)
 
 
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
