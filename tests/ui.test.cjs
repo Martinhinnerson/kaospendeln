@@ -65,22 +65,29 @@ test('live rarity is independent of blockchain, while mining badge is not', () =
     assert.equal(minedCell.children[0].textContent, '⛏️ Uncommon');
 });
 
-async function loadHall(recordings, status = 200) {
+async function loadHall(recordings, status = 200, blockchainEnabled = false, blocks = []) {
     const { context, elements } = createContext();
     const errors = [];
+    const requests = [];
     context.console = { error: (...args) => errors.push(args) };
-    context.fetch = async url => ({
-        ok: status === 200,
-        status,
-        json: async () => url === '/api/recordings'
-            ? recordings
-            : { points: [{ x: 1, y: 1 }, { x: 2, y: 2 }], duration: 10 },
-    });
+    context.localStorage = { getItem: () => blockchainEnabled ? 'true' : null };
+    context.fetch = async url => {
+        requests.push(url);
+        return {
+            ok: status === 200,
+            status,
+            json: async () => url === '/api/recordings'
+                ? recordings
+                : url === '/api/blockchain/nfts'
+                    ? blocks
+                    : { points: [{ x: 1, y: 1 }, { x: 2, y: 2 }], duration: 10 },
+        };
+    };
     vm.runInContext(read('recording.js'), context);
     const html = read('halloffame.html');
     const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
     await vm.runInContext(script, context);
-    return { context, elements, errors };
+    return { context, elements, errors, requests };
 }
 
 test('hall ranks all recordings by actual zeros, then age, with separate daily limits', async () => {
@@ -107,6 +114,24 @@ test('hall ranks all recordings by actual zeros, then age, with separate daily l
     assert.match(dailyCards[0].innerHTML, /000001/);
     all[0].click();
     assert.equal(context.window.location.href, '/browse?id=000000');
+});
+
+test('hall shows block numbers only for mined recordings when blockchain mode is enabled', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const recordings = [{ id: 'ab0cde', timestamp: now }, { id: 'abcdef', timestamp: now }];
+    const blocks = [{ recording_id: 'ab0cde', block_index: 42 }];
+
+    const disabled = await loadHall(recordings, 200, false, blocks);
+    assert.ok(!disabled.requests.includes('/api/blockchain/nfts'));
+    assert.doesNotMatch(disabled.elements.get('nft-grid').children[0].innerHTML, /Block #/);
+
+    const enabled = await loadHall(recordings, 200, true, blocks);
+    assert.ok(enabled.requests.includes('/api/blockchain/nfts'));
+    for (const grid of ['today-grid', 'nft-grid']) {
+        const cards = enabled.elements.get(grid).children;
+        assert.match(cards[0].innerHTML, /Block #42/);
+        assert.doesNotMatch(cards[1].innerHTML, /Block #/);
+    }
 });
 
 test('hall shows empty states and reports failed requests', async () => {

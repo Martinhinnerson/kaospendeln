@@ -129,7 +129,7 @@
                 && d.getDate() === now.getDate();
         }
 
-        async function renderRecordingCards(recordings, gridEl, emptyEl, maxCount) {
+        async function renderRecordingCards(recordings, gridEl, emptyEl, maxCount, blocksById) {
             if (!recordings.length) {
                 emptyEl.style.display = 'block';
                 return;
@@ -142,6 +142,7 @@
                 await rec.loadPoints();
                 const rarity = rec.rarity;
                 const zeros = (rec.id.match(/0/g) || []).length;
+                const blockIndex = blocksById.get(rec.id);
 
                 const card = document.createElement('div');
                 card.className = 'nft-card';
@@ -164,6 +165,7 @@
                         <span class="nft-zeros">${zeros} zero${zeros !== 1 ? 's' : ''}</span>
                     </div>
                     <div class="nft-meta" style="margin-top:6px;">
+                        ${blockIndex !== undefined ? `<span>Block #${blockIndex}</span>` : ''}
                         <span>${dateStr}</span>
                     </div>
                 `;
@@ -187,6 +189,17 @@
             const res = await fetch('/api/recordings');
             if (!res.ok) throw new Error(`Failed to load recordings: ${res.status}`);
             const recordings = await res.json();
+            const blocksById = new Map();
+            if (localStorage.getItem('kaos_blockchain') === 'true') {
+                const blocksRes = await fetch('/api/blockchain/nfts');
+                if (!blocksRes.ok) throw new Error(`Failed to load blocks: ${blocksRes.status}`);
+                const blocks = await blocksRes.json();
+                for (const block of blocks) {
+                    if (!blocksById.has(block.recording_id)) {
+                        blocksById.set(block.recording_id, block.block_index);
+                    }
+                }
+            }
 
             recordings.sort((a, b) => {
                 const zerosA = (a.id.match(/0/g) || []).length;
@@ -199,14 +212,16 @@
                 todayRecordings,
                 document.getElementById('today-grid'),
                 document.getElementById('today-empty'),
-                10
+                10,
+                blocksById
             );
 
             await renderRecordingCards(
                 recordings,
                 document.getElementById('nft-grid'),
                 document.getElementById('empty'),
-                20
+                20,
+                blocksById
             );
         }
 

@@ -8,6 +8,8 @@ A 2D camera (SICK Inspector83x) tracks the pendulum's reflector in real-time. Vi
 
 Every recording has a rarity based on the number of zeros in its ID. Rarity and the Hall of Fame rankings are available without enabling the blockchain UI; the rankings include all retained recordings, with older recordings first when rarity is tied. The blockchain setting controls blockchain and NFT presentation, not server-side mining.
 
+When blockchain mode is enabled, Hall of Fame cards also show the block number for mined recordings.
+
 **Key components:**
 
 | File | Purpose |
