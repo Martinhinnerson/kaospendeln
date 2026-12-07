@@ -108,14 +108,15 @@
     <h1>Hall of Fame</h1>
 
     <h2 style="text-align:center;color:var(--color-blue);margin-top:24px;">📅 Dagens bästa</h2>
-    <p class="subtitle">Sällsyntaste NFT:er utvunna idag</p>
+    <p class="subtitle">Dagens sällsyntaste inspelningar</p>
     <div id="today-grid" class="nft-grid-section"></div>
-    <div id="today-empty" class="empty-state" style="display:none;">Inga NFT:er utvunna idag ännu.</div>
+    <div id="today-empty" class="empty-state" style="display:none;">Inga inspelningar idag ännu.</div>
 
     <h2 style="text-align:center;color:var(--color-gold);margin-top:48px;">🏆 Topp 20 genom tiderna</h2>
-    <p class="subtitle">Sällsyntaste NFT:er någonsin utvunna från Kaospendeln</p>
+    <p class="subtitle">Kaospendelns sällsyntaste inspelningar</p>
     <div id="nft-grid"></div>
-    <div id="empty" class="empty-state" style="display:none;">Inga NFT:er utvunna ännu. Börja spela in!</div>
+    <div id="empty" class="empty-state" style="display:none;">Inga inspelningar ännu. Börja spela in!</div>
+    <div id="load-error" class="empty-state" style="display:none;">Kunde inte hämta inspelningar. Försök igen senare.</div>
 
     <script src="/static/draw.js"></script>
     <script src="/static/recording.js"></script>
@@ -128,40 +129,41 @@
                 && d.getDate() === now.getDate();
         }
 
-        async function renderNftCards(nfts, gridEl, emptyEl, maxCount) {
-            if (!nfts.length) {
+        async function renderRecordingCards(recordings, gridEl, emptyEl, maxCount) {
+            if (!recordings.length) {
                 emptyEl.style.display = 'block';
                 return;
             }
             emptyEl.style.display = 'none';
-            const top = nfts.slice(0, maxCount);
+            const top = recordings.slice(0, maxCount);
 
-            for (const [i, nft] of top.entries()) {
-                const rec = Recording.fromNft(nft);
+            for (const [i, recording] of top.entries()) {
+                const rec = Recording.fromRecordingList(recording);
                 await rec.loadPoints();
+                const rarity = rec.rarity;
+                const zeros = (rec.id.match(/0/g) || []).length;
 
                 const card = document.createElement('div');
                 card.className = 'nft-card';
-                card.style.borderColor = nft.rarity.color;
-                card.style.background = nft.rarity.bg;
+                card.style.borderColor = rarity.color;
+                card.style.background = rarity.bg;
 
-                const date = new Date(nft.timestamp * 1000);
+                const date = new Date(rec.timestamp * 1000);
                 const dateStr = date.toLocaleDateString('sv-SE') + ' ' + date.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
 
                 card.innerHTML = `
                     <div class="nft-rank">#${i + 1}</div>
                     <div class="nft-header">
-                        <span class="nft-rarity-badge" style="color:${nft.rarity.color}; background:${nft.rarity.bg}; border:1px solid ${nft.rarity.color};">
-                            ${nft.rarity.name}
+                        <span class="nft-rarity-badge" style="color:${rarity.color}; background:${rarity.bg}; border:1px solid ${rarity.color};">
+                            ${rarity.name}
                         </span>
                     </div>
                     <div class="nft-image-wrap"><canvas></canvas></div>
                     <div class="nft-meta">
-                        <span class="nft-id" style="color:${nft.rarity.color};">${nft.recording_id}</span>
-                        <span class="nft-zeros">${nft.rarity.zeros} zero${nft.rarity.zeros !== 1 ? 's' : ''}</span>
+                        <span class="nft-id" style="color:${rarity.color};">${rec.id}</span>
+                        <span class="nft-zeros">${zeros} zero${zeros !== 1 ? 's' : ''}</span>
                     </div>
                     <div class="nft-meta" style="margin-top:6px;">
-                        <span>Block #${nft.block_index}</span>
                         <span>${dateStr}</span>
                     </div>
                 `;
@@ -169,7 +171,7 @@
 
                 card.style.cursor = 'pointer';
                 card.addEventListener('click', () => {
-                    window.location.href = '/browse?id=' + nft.recording_id;
+                    window.location.href = rec.detailUrl;
                 });
 
                 requestAnimationFrame(() => {
@@ -182,40 +184,36 @@
         }
 
         async function loadHallOfFame() {
-            const res = await fetch('/api/blockchain/nfts');
-            const nfts = await res.json();
+            const res = await fetch('/api/recordings');
+            if (!res.ok) throw new Error(`Failed to load recordings: ${res.status}`);
+            const recordings = await res.json();
 
-            if (!nfts.length) {
-                document.getElementById('empty').style.display = 'block';
-                document.getElementById('today-empty').style.display = 'block';
-                return;
-            }
-
-            // Sort by rarity: most zeros first, then by block_index (earlier = more impressive)
-            nfts.sort((a, b) => {
-                if (b.rarity.zeros !== a.rarity.zeros) return b.rarity.zeros - a.rarity.zeros;
-                return a.block_index - b.block_index;
+            recordings.sort((a, b) => {
+                const zerosA = (a.id.match(/0/g) || []).length;
+                const zerosB = (b.id.match(/0/g) || []).length;
+                return zerosB - zerosA || a.timestamp - b.timestamp || a.id.localeCompare(b.id);
             });
 
-            // Today's best
-            const todayNfts = nfts.filter(n => isToday(n.timestamp));
-            await renderNftCards(
-                todayNfts,
+            const todayRecordings = recordings.filter(r => isToday(r.timestamp));
+            await renderRecordingCards(
+                todayRecordings,
                 document.getElementById('today-grid'),
                 document.getElementById('today-empty'),
                 10
             );
 
-            // All-time top 20
-            await renderNftCards(
-                nfts,
+            await renderRecordingCards(
+                recordings,
                 document.getElementById('nft-grid'),
                 document.getElementById('empty'),
                 20
             );
         }
 
-        loadHallOfFame();
+        loadHallOfFame().catch(error => {
+            console.error('Failed to load Hall of Fame:', error);
+            document.getElementById('load-error').style.display = 'block';
+        });
     </script>
     </div>
 </body>

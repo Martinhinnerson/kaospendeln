@@ -236,7 +236,7 @@
             pointer-events: none;
             z-index: 2;
         }
-        .cell-nft-badge {
+        .cell-rarity-badge {
             position: absolute;
             top: 8px;
             right: 8px;
@@ -789,6 +789,17 @@
     // =========================================================================
     // Recording grid management
     // =========================================================================
+    function applyRecordingRarity(cell, rec) {
+        if (!rec.id) return;
+        const rarity = getRarity(rec.id);
+        cell.style.background = rarity.bg;
+        const badge = document.createElement('span');
+        badge.className = 'cell-rarity-badge';
+        badge.style.background = rarity.color;
+        badge.textContent = `${state.blockchainEnabled && state.minedIds.has(rec.id) ? '⛏️ ' : ''}${rarity.name}`;
+        cell.appendChild(badge);
+    }
+
     function buildGrid() {
         recordingsGrid.innerHTML = '';
         const count = state.historyCount;
@@ -830,19 +841,7 @@
                 label.textContent = `#${globalIdx + 1}`;
             }
             cell.appendChild(label);
-            if (rec.id) {
-                if (state.blockchainEnabled) {
-                    const r = getRarity(rec.id);
-                    cell.style.background = r.bg;
-                    if (state.minedIds.has(rec.id)) {
-                        const nftBadge = document.createElement('span');
-                        nftBadge.className = 'cell-nft-badge';
-                        nftBadge.style.background = r.color;
-                        nftBadge.textContent = `⛏️ ${r.name}`;
-                        cell.appendChild(nftBadge);
-                    }
-                }
-            }
+            applyRecordingRarity(cell, rec);
             cell.addEventListener('click', () => selectRecording(globalIdx));
             recordingsGrid.appendChild(cell);
         });
@@ -875,19 +874,7 @@
                 label.textContent = `#${globalIdx + 1}`;
             }
             cell.appendChild(label);
-            if (rec.id) {
-                if (state.blockchainEnabled) {
-                    const r = getRarity(rec.id);
-                    cell.style.background = r.bg;
-                    if (state.minedIds.has(rec.id)) {
-                        const nftBadge = document.createElement('span');
-                        nftBadge.className = 'cell-nft-badge';
-                        nftBadge.style.background = r.color;
-                        nftBadge.textContent = `⛏️ ${r.name}`;
-                        cell.appendChild(nftBadge);
-                    }
-                }
-            }
+            applyRecordingRarity(cell, rec);
             cell.addEventListener('click', () => selectRecording(globalIdx));
             recordingsGrid.appendChild(cell);
         });
@@ -1250,25 +1237,14 @@
         postcardDate.textContent = now.toLocaleDateString('sv-SE') + ' ' + now.toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'});
         document.getElementById('postcard-id').textContent = '#' + recId;
 
-        // Rarity badge (only if blockchain enabled)
         const rarityEl = document.getElementById('postcard-rarity');
-        if (state.blockchainEnabled) {
-            const zeros = (recId.match(/0/g) || []).length;
-            rarityEl.textContent = `${r.name} \u2014 ${zeros} noll${zeros !== 1 ? 'or' : 'a'}`;
-            rarityEl.style.color = r.color;
-        } else {
-            rarityEl.textContent = '';
-        }
+        const zeros = (recId.match(/0/g) || []).length;
+        rarityEl.textContent = `${r.name} \u2014 ${zeros} noll${zeros !== 1 ? 'or' : 'a'}`;
+        rarityEl.style.color = r.color;
 
-        // Color the frame border with rarity
         const frame = document.getElementById('postcard-frame');
-        if (state.blockchainEnabled) {
-            frame.style.borderColor = r.color + '88';
-            frame.style.boxShadow = `0 0 60px ${r.color}22`;
-        } else {
-            frame.style.borderColor = '';
-            frame.style.boxShadow = '';
-        }
+        frame.style.borderColor = r.color + '88';
+        frame.style.boxShadow = `0 0 60px ${r.color}22`;
 
         postcardOverlay.classList.add('visible');
 
