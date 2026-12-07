@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Kaospendeln kiosk
+Exec=@REPO_DIR@/deploy/kiosk.sh
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

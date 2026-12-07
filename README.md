@@ -51,6 +51,39 @@ In production the server connects to:
 
 Without hardware connected, the server still runs and serves the UI (useful for development).
 
+## Kiosk Installation (Ubuntu)
+
+On the exhibit computer the server starts at boot as a systemd service, and Chromium opens the UI fullscreen after automatic login. Targets Ubuntu Desktop (GNOME/GDM).
+
+```bash
+# As the desktop user that should be logged in automatically (not root):
+curl -LsSf https://astral.sh/uv/install.sh | sh   # if uv is missing
+git clone <repo-url> ~/kaospendeln && cd ~/kaospendeln
+deploy/install.sh
+sudo reboot
+```
+
+Run `install.sh` from the desktop session (not over SSH) so the GNOME power/screen settings apply. The script:
+
+- runs `uv sync` and installs Chromium (snap) if missing
+- installs `/etc/systemd/system/kaospendeln.service` (`uvicorn` on `127.0.0.1:8000`, restarts on failure) and adds the user to `dialout` for the Arduino button
+- installs `~/.config/autostart/kaospendeln-kiosk.desktop`, which runs [`deploy/kiosk.sh`](deploy/kiosk.sh): it waits until the server responds, then starts Chromium with `--kiosk`
+- enables GDM automatic login for the current user
+- disables screen blanking, screen lock, notification banners and suspend
+
+Re-run `deploy/install.sh` after `git pull` to update; `deploy/install.sh --uninstall` removes the service, autostart entry and autologin.
+
+Useful commands:
+
+| Task | Command |
+|------|---------|
+| Server logs | `journalctl -u kaospendeln -f` |
+| Restart server | `sudo systemctl restart kaospendeln` |
+| Leave the kiosk window | `Alt+F4` |
+| Start the kiosk manually | `deploy/kiosk.sh` |
+
+Recommended manual settings: disable `Software & Updates` → automatic update prompts, and set the BIOS to power on after power loss.
+
 ## Generating Posters
 
 The project includes printable A3 posters as HTML pages in `static/`:
@@ -77,6 +110,7 @@ This requires Node.js and will auto-install Playwright + Chromium on first run.
 ├── blockchain.py             # Blockchain engine (PoW, blocks, rarity)
 ├── wallet.py                 # Ed25519 wallet management
 ├── tcp_client.py             # Camera TCP test client
+├── deploy/                   # Ubuntu kiosk install (systemd service, Chromium autostart)
 ├── recordings.db             # SQLite database (auto-created)
 ├── static/
 │   ├── index.html            # Main exhibit UI

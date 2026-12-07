@@ -1,0 +1,14 @@
+[Unit]
+Description=Kaospendeln server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@REPO_DIR@
+ExecStart=@UV@ run --frozen uvicorn server:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
