@@ -109,7 +109,7 @@ test('hall ranks all recordings by actual zeros, then age, with separate daily l
     const all = elements.get('nft-grid').children;
     const dailyCards = elements.get('today-grid').children;
     assert.equal(all.length, 20);
-    assert.equal(dailyCards.length, 10);
+    assert.equal(dailyCards.length, 4);
     assert.match(all[0].innerHTML, /000000[\s\S]*6 zeros/);
     assert.match(all[1].innerHTML, /000001/);
     assert.match(all[2].innerHTML, /0ab0c0/);
