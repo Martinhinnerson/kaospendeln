@@ -69,7 +69,9 @@ async function loadHall(recordings, status = 200, blockchainEnabled = false, blo
     const { context, elements } = createContext();
     const errors = [];
     const requests = [];
+    const blockchainLinks = [element(), element()];
     context.console = { error: (...args) => errors.push(args) };
+    context.document.querySelectorAll = () => blockchainLinks;
     context.localStorage = { getItem: () => blockchainEnabled ? 'true' : null };
     context.fetch = async url => {
         requests.push(url);
@@ -84,10 +86,11 @@ async function loadHall(recordings, status = 200, blockchainEnabled = false, blo
         };
     };
     vm.runInContext(read('recording.js'), context);
+    vm.runInContext(read('navigation.js'), context);
     const html = read('halloffame.html');
     const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
     await vm.runInContext(script, context);
-    return { context, elements, errors, requests };
+    return { context, elements, errors, requests, blockchainLinks };
 }
 
 test('hall ranks all recordings by actual zeros, then age, with separate daily limits', async () => {
@@ -132,6 +135,21 @@ test('hall shows block numbers only for mined recordings when blockchain mode is
         assert.match(cards[0].innerHTML, /Block #42/);
         assert.doesNotMatch(cards[1].innerHTML, /Block #/);
     }
+});
+
+test('recordings and hall navigation follow the blockchain setting', async () => {
+    for (const page of ['halloffame.html', 'browse.html']) {
+        const html = read(page);
+        assert.match(html, /href="\/blockchain" class="bc-only" hidden/);
+        assert.match(html, /href="\/wallet" class="bc-only" hidden/);
+        assert.match(html, /<script src="\/static\/navigation\.js"><\/script>/);
+        assert.match(html, /applyBlockchainNavigation\(\)/);
+    }
+
+    const disabled = await loadHall([]);
+    assert.ok(disabled.blockchainLinks.every(link => link.hidden));
+    const enabled = await loadHall([], 200, true);
+    assert.ok(enabled.blockchainLinks.every(link => !link.hidden));
 });
 
 test('hall shows empty states and reports failed requests', async () => {

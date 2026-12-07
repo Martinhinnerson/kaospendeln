@@ -173,9 +173,9 @@
     <nav class="nav">
         <a href="/">🎨 Live</a>
         <a href="/browse" class="active">📋 Inspelningar</a>
-        <a href="/blockchain">⛓️ Blockchain</a>
+        <a href="/blockchain" class="bc-only" hidden>⛓️ Blockchain</a>
         <a href="/halloffame">🏆 Hall of Fame</a>
-        <a href="/wallet">👛 Wallet</a>
+        <a href="/wallet" class="bc-only" hidden>👛 Wallet</a>
     </nav>
     <div class="page-content">
     <h1>Inspelningar</h1>
@@ -212,7 +212,10 @@
 
     <script src="/static/draw.js"></script>
     <script src="/static/recording.js"></script>
+    <script src="/static/navigation.js"></script>
     <script>
+    applyBlockchainNavigation();
+
     const listEl = document.getElementById('recordings-list');
     const detailEl = document.getElementById('detail');
     const emptyEl = document.getElementById('empty-state');
