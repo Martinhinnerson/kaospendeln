@@ -61,6 +61,7 @@
         .status.connected { color: #4caf50; }
         .status.disconnected { color: #f44336; }
         .status.recording { color: #ff9800; animation: pulse 1s infinite; }
+        .status.simulator { color: #ff9800; }
         @keyframes pulse { 50% { opacity: 0.5; } }
 
         /* Admin menu */
@@ -523,6 +524,7 @@
             <span class="main-text">Tryck p&aring; knappen f&ouml;r att spela in</span>
             <span class="sub-text">Press the button to record</span>
         </div>
+        <span id="camera-status" class="status disconnected">Kamera: ?</span>
         <span id="status" class="status disconnected">Fr&aring;nkopplad</span>
         <img src="/static/img/SICK-logo-blue.svg" alt="SICK" class="header-logo header-logo-sick">
         <button id="admin-toggle">&#x22EF;</button>
@@ -989,6 +991,23 @@
         }
     }
 
+    function showCameraStatus(msg) {
+        const cameraStatusEl = document.getElementById('camera-status');
+        if (!msg) {
+            cameraStatusEl.textContent = 'Kamera: ?';
+            cameraStatusEl.className = 'status disconnected';
+        } else if (msg.source === 'simulator') {
+            cameraStatusEl.textContent = 'Simulator';
+            cameraStatusEl.className = 'status simulator';
+        } else if (msg.connected) {
+            cameraStatusEl.textContent = 'Kamera ansluten';
+            cameraStatusEl.className = 'status connected';
+        } else {
+            cameraStatusEl.textContent = 'Ingen kamera';
+            cameraStatusEl.className = 'status disconnected';
+        }
+    }
+
     function connectWS() {
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         state.ws = new WebSocket(`${protocol}//${location.host}/ws`);
@@ -1003,11 +1022,16 @@
             state.connected = false;
             statusEl.textContent = 'Frånkopplad';
             statusEl.className = 'status disconnected';
+            showCameraStatus(null);
             setTimeout(connectWS, 2000);
         };
 
         state.ws.onmessage = (event) => {
             const msg = JSON.parse(event.data);
+
+            if (msg.type === 'device_status') {
+                showCameraStatus(msg);
+            }
 
             if (msg.type === 'live') {
                 handleLivePoint(msg.point);

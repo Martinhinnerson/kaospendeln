@@ -3,7 +3,9 @@ import csv
 import hashlib
 import json
 import os
+import socket
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -21,6 +23,8 @@ app = FastAPI()
 # Config
 DEVICE_HOST = "192.168.0.1"
 DEVICE_PORT = 1234
+DEVICE_CONNECT_TIMEOUT = 3  # seconds
+DEVICE_RETRY_INTERVAL = 3  # seconds
 RECORDING_DURATION = 10  # seconds (matches original script)
 BUTTON_BAUD = 115200
 BUTTON_TRIGGER = "X001A[17]"
@@ -33,6 +37,7 @@ connected_clients: list[WebSocket] = []
 recording_state = {"active": False, "start_time": 0.0, "duration": RECORDING_DURATION, "points": []}
 recordings_history: list[dict] = []  # {id, points, duration, timestamp}
 background_tasks: set[asyncio.Task] = set()
+device_status = {"source": "camera", "connected": False}
 
 # ---------------------------------------------------------------------------
 # SQLite persistence
@@ -190,14 +195,42 @@ def _track_task(coro):
     return task
 
 
+def device_status_message() -> dict:
+    return {"type": "device_status", **device_status}
+
+
+async def set_device_status(source: str, connected: bool):
+    """Update the data source status and notify clients if it changed."""
+    if device_status == {"source": source, "connected": connected}:
+        return
+    device_status.update(source=source, connected=connected)
+    await broadcast(device_status_message())
+
+
+def _enable_keepalive(sock: socket.socket):
+    """Detect a silently dropped camera link (cable pulled, camera powered off)."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for name, value in (("TCP_KEEPIDLE", 5), ("TCP_KEEPINTVL", 2), ("TCP_KEEPCNT", 3)):
+        if hasattr(socket, name):
+            sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+
+
 async def tcp_device_reader():
-    """Connect to the pendulum tracking device and stream coordinates."""
-    token_buffer = ""
-    pending_values: list[float] = []
+    """Connect to the pendulum tracking device and stream coordinates, retrying forever."""
+    last_error = None
     while True:
+        token_buffer = ""
+        pending_values: list[float] = []
         try:
-            reader, writer = await asyncio.open_connection(DEVICE_HOST, DEVICE_PORT)
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(DEVICE_HOST, DEVICE_PORT), DEVICE_CONNECT_TIMEOUT
+            )
+            sock = writer.get_extra_info("socket")
+            if sock is not None:
+                _enable_keepalive(sock)
             print(f"Connected to device at {DEVICE_HOST}:{DEVICE_PORT}")
+            last_error = None
+            await set_device_status("camera", True)
             while True:
                 data = await reader.read(4096)
                 if not data:
@@ -229,13 +262,22 @@ async def tcp_device_reader():
                 for i in range(0, even_count, 2):
                     await handle_live_point(all_values[i], all_values[i + 1])
                 pending_values = all_values[even_count:]
+            print("Device closed the connection")
             writer.close()
-            await writer.wait_closed()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
         except asyncio.CancelledError:
             break
-        except (ConnectionRefusedError, OSError) as e:
-            print(f"Device connection failed: {e}. Retrying in 3s...")
-        await asyncio.sleep(3)
+        except (OSError, asyncio.TimeoutError) as e:
+            error = str(e) or type(e).__name__
+            if error != last_error:
+                print(f"Device connection to {DEVICE_HOST}:{DEVICE_PORT} failed: {error}. "
+                      f"Retrying every {DEVICE_RETRY_INTERVAL}s...")
+                last_error = error
+        await set_device_status("camera", False)
+        await asyncio.sleep(DEVICE_RETRY_INTERVAL)
 
 
 async def test_data_streamer():
@@ -347,12 +389,12 @@ async def button_listener():
 @app.on_event("startup")
 async def startup():
     """Start the data source and button listener background tasks."""
-    import sys
-    if "--test" in sys.argv or not is_device_reachable():
-        print("Starting in TEST mode (replaying CSV data)")
+    if simulator_requested():
+        print("Starting in SIMULATOR mode (replaying CSV data)")
+        device_status.update(source="simulator", connected=True)
         _track_task(test_data_streamer())
     else:
-        print("Starting in LIVE mode (connecting to device)")
+        print(f"Starting in LIVE mode (connecting to device at {DEVICE_HOST}:{DEVICE_PORT})")
         _track_task(tcp_device_reader())
 
     # Always try to start the button listener
@@ -369,24 +411,20 @@ async def shutdown():
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def is_device_reachable():
-    """Quick check if the device is reachable."""
-    import socket
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(1)
-        s.connect((DEVICE_HOST, DEVICE_PORT))
-        s.close()
-        return True
-    except (ConnectionRefusedError, OSError, socket.timeout):
-        return False
+def simulator_requested() -> bool:
+    """The CSV simulator only runs on request, never as a fallback for a missing camera."""
+    return "--test" in sys.argv or os.environ.get("KAOSPENDELN_SIMULATOR", "") not in ("", "0")
 
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
+    sent_status = device_status_message()
+    await ws.send_text(json.dumps(sent_status))
     connected_clients.append(ws)
     try:
+        if device_status_message() != sent_status:
+            await ws.send_text(json.dumps(device_status_message()))
         while True:
             data = await ws.receive_text()
             msg = json.loads(data)

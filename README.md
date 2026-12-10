@@ -49,7 +49,13 @@ In production the server connects to:
 - **SICK Inspector83x camera** at `192.168.0.1:1234` (TCP, streams X/Y coordinates)
 - **Arduino button** via serial (`/dev/ttyUSB*`, 115200 baud) to trigger recordings
 
-Without hardware connected, the server still runs and serves the UI (useful for development).
+The server keeps retrying the camera connection every 3 seconds, so a camera that is still booting (or whose network link comes up after the server starts) is picked up automatically. The header shows the camera status (`Kamera ansluten` / `Ingen kamera` / `Simulator`) next to the server connection status.
+
+Without hardware, start the simulator explicitly. It replays `recordings/output.csv` instead of camera data and is never used as an automatic fallback:
+
+```bash
+KAOSPENDELN_SIMULATOR=1 uv run uvicorn server:app --reload
+```
 
 ## Kiosk Installation (Ubuntu)
 
